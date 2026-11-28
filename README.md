@@ -13,6 +13,18 @@ Você segura um atalho e fala; ela responde em voz alta usando o Gemini e contro
 - **Mascote** GTK4 na camada overlay, com 14 expressões. Ele some quando há janela em tela cheia
   e dorme depois de 10 min parado.
 
+## Voz
+
+`motor_voz` no `config.toml`:
+
+- `kokoro`: local, offline, constante, mas robótica.
+- `edge`: vozes neurais da Microsoft pelo Edge, grátis e sem chave, mas a espera varia de 1 a 6 s.
+- `azure`: as mesmas vozes pelo serviço oficial (Azure Speech), estável. Crie um recurso **Speech**
+  no portal.azure.com (plano F0, grátis: 500 mil caracteres/mês), rode `assistente chave-azure`
+  com a KEY 1 e ponha a região dele em `regiao_azure`.
+
+Se a voz online falhar, ela usa a Kokoro naquela frase.
+
 ## Requisitos
 
 Fedora (testado no 44) com Hyprland 0.57+, uwsm, PipeWire e swaync.
@@ -61,6 +73,7 @@ sozinho depois de 60 s.
 | `assistente status` | estado, pose e minutos de hoje |
 | `assistente uso` | minutos de hoje e dos últimos 7 dias |
 | `assistente chave` | guarda a chave da API no chaveiro do sistema |
+| `assistente chave-azure` | guarda a chave do Azure Speech (voz `motor_voz = "azure"`) |
 | `assistente modelos` | lista os modelos que a sua chave pode usar |
 
 Erros e o tempo de cada resposta aparecem em `journalctl --user -u assistente-chibi`.

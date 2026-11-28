@@ -40,6 +40,12 @@ def _fabrica_cerebro(cfg):
                 if cfg.motor_voz == "edge":
                     from .voz_edge import VozComReserva, VozEdge
                     voz_local = VozComReserva(VozEdge(cfg.voz_edge, cfg.velocidade_voz), voz_local)
+                elif cfg.motor_voz == "azure":
+                    from .voz_azure import VozAzure
+                    from .voz_edge import VozComReserva
+                    azure = VozAzure(cfg.voz_azure, cfg.regiao_azure, lambda: ler_chave(conta="azure"),
+                                     cfg.velocidade_voz)
+                    voz_local = VozComReserva(azure, voz_local, tentativas=2)
             return CerebroTurnos(cliente, cfg.modelo_turnos, cfg.modelo_tts, cfg.voz, voz_local=voz_local,
                                  reservas=cfg.modelos_reserva)
         from .cerebro.live import CerebroLive, escolher_modelo_live

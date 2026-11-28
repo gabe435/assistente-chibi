@@ -14,6 +14,10 @@ voz = ""
 # se falhar, cai para o kokoro). Vozes edge pt-BR: pt-BR-FranciscaNeural, pt-BR-ThalitaMultilingualNeural
 motor_voz = "kokoro"
 voz_edge = "pt-BR-FranciscaNeural"
+# motor_voz = "azure": voz oficial da Microsoft, estável (cota grátis de 500 mil caracteres/mês).
+# Guarde a chave com `assistente chave-azure`; a região é a do recurso Speech no portal.
+voz_azure = "pt-BR-ThalitaMultilingualNeural"
+regiao_azure = "brazilsouth"
 voz_local = "pf_dora"
 velocidade_voz = 1.0
 # mascote

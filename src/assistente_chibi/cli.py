@@ -67,6 +67,17 @@ def enviar(caminho: Path, comando: str, timeout: float = 5) -> str | None:
         return None
 
 
+def _cmd_chave_azure() -> int:
+    from .segredo import guardar_chave
+    print("Cole a KEY 1 do recurso Speech (portal.azure.com > seu recurso > Chaves e ponto de extremidade).")
+    print("Ela não aparece na tela. A região vai no config.toml (regiao_azure).")
+    if guardar_chave(getpass.getpass("Chave: "), conta="azure"):
+        print("Chave do Azure guardada no chaveiro do sistema.")
+        return 0
+    print("Não consegui guardar a chave (vazia, ou o gnome-keyring não está rodando).", file=sys.stderr)
+    return 1
+
+
 def _cmd_chave() -> int:
     from .segredo import guardar_chave
     print("Cole a chave da API do Gemini (aistudio.google.com/apikey). Ela não aparece na tela.")
@@ -110,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     ptt = sub.add_parser("ptt", help="push-to-talk")
     ptt.add_argument("acao", choices=["start", "stop"])
     sub.add_parser("chave", help="guarda a chave da API do Gemini no chaveiro")
+    sub.add_parser("chave-azure", help="guarda a chave do Azure Speech (voz) no chaveiro")
     sub.add_parser("uso", help="minutos usados hoje e nos últimos dias")
     sub.add_parser("status", help="estado do daemon")
     sub.add_parser("modelos", help="lista os modelos do Gemini disponíveis na chave")
@@ -120,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
         return rodar_daemon()
     if a.cmd == "chave":
         return _cmd_chave()
+    if a.cmd == "chave-azure":
+        return _cmd_chave_azure()
     if a.cmd == "uso":
         return _cmd_uso()
     if a.cmd == "modelos":

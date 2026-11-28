@@ -12,7 +12,7 @@ POSES = (
     "envergonhada", "triste", "comemorando", "confusa",
 )
 BACKENDS = ("live", "turnos")
-MOTORES_VOZ = ("kokoro", "edge")
+MOTORES_VOZ = ("kokoro", "edge", "azure")
 RAIZ_PROJETO = Path(__file__).resolve().parents[2]
 
 
@@ -24,8 +24,10 @@ class Config:
     modelos_reserva: list[str] = field(default_factory=list)   # turnos: se o principal estiver fora
     modelo_tts: str = ""
     voz: str = ""
-    motor_voz: str = "kokoro"           # "kokoro" (local, offline) ou "edge" (Microsoft, online, cai p/ kokoro)
+    motor_voz: str = "kokoro"   # "kokoro" (local), "edge" ou "azure" (Microsoft, online; caem p/ kokoro)
     voz_edge: str = "pt-BR-FranciscaNeural"
+    voz_azure: str = "pt-BR-ThalitaMultilingualNeural"
+    regiao_azure: str = "brazilsouth"
     voz_local: str = "pf_dora"          # Kokoro, usada no backend turnos quando modelo_tts está vazio
     velocidade_voz: float = 1.0
     altura_mascote: int = 160

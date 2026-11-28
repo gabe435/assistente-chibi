@@ -76,3 +76,10 @@ def test_motor_de_voz(tmp_path):
     p.write_text('motor_voz = "siri"\n')
     with pytest.raises(ValueError):
         carregar_config(p, raiz=tmp_path)
+
+
+def test_motor_azure(tmp_path):
+    p = tmp_path / "c.toml"
+    p.write_text('motor_voz = "azure"\nregiao_azure = "eastus"\n')
+    c = carregar_config(p, raiz=tmp_path)
+    assert (c.motor_voz, c.regiao_azure, c.voz_azure) == ("azure", "eastus", "pt-BR-ThalitaMultilingualNeural")
