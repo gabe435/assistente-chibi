@@ -1,0 +1,13 @@
+[Unit]
+Description=Assistente chibi de voz (Gemini)
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service
+
+[Service]
+Type=simple
+ExecStart=%h/assistente-chibi/.venv/bin/assistente daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

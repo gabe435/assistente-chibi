@@ -114,7 +114,7 @@ class RegistroFake:
         return True
 
 
-def montar(tmp_path, cerebro=None, limite=60, fabrica_falha=None):
+def montar(tmp_path, cerebro=None, limite=60, fabrica_falha=None, max_fala_s=60):
     exp = MaquinaExpressoes(carregar_tabela(RAIZ_PROJETO / "expressoes.toml"), 10)
     tela = TelaFake()
     exp.ao_mudar = tela.mostrar_pose
@@ -128,7 +128,8 @@ def montar(tmp_path, cerebro=None, limite=60, fabrica_falha=None):
     a = Assistente(fabrica_cerebro=fabrica, mic=MicFake(), falante=FalanteFake(), registro=RegistroFake(),
                    expressoes=exp, uso=Uso(tmp_path / "uso.json", limite, lambda: date(2026, 11, 28)),
                    memoria=Memoria(tmp_path / "m.md"), persona="P", tela=tela,
-                   notificar=notas.append, min_fala_s=0.1)
+                   notificar=notas.append, min_fala_s=0.1,
+                   max_fala_s=max_fala_s)
     return a, c, exp, tela, notas
 
 
@@ -316,3 +317,16 @@ def test_status(tmp_path):
         return a.status()
     s = asyncio.run(cenario())
     assert "ocioso" in s and "parada" in s and "1.5/60" in s
+
+
+def test_soltar_perdido_fecha_microfone_sozinho(tmp_path):
+    """Se o Hyprland não mandar o 'ptt stop' (ex.: soltou o Super antes do A), o mic não fica aberto."""
+    async def cenario():
+        a, c, exp, *_ = montar(tmp_path, max_fala_s=0.3)
+        await a.ptt_inicio()
+        await esperar(lambda: not a.mic.aberto)
+        await esperar(lambda: "fim" in c.log)
+        assert exp.pose() == "pensando"
+        await a.ptt_fim()                          # stop atrasado é ignorado
+        await a.parar()
+    asyncio.run(cenario())

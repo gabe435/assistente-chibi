@@ -21,13 +21,15 @@ BALAO_S = 4.0
 class Assistente:
     def __init__(self, *, fabrica_cerebro: Callable, mic, falante, registro,
                  expressoes: MaquinaExpressoes, uso: Uso, memoria: Memoria, persona: str,
-                 tela, notificar: Callable[[str], None], min_fala_s: float = 0.3):
+                 tela, notificar: Callable[[str], None], min_fala_s: float = 0.3,
+                 max_fala_s: float = 60):
         self._fabrica = fabrica_cerebro
         self.cerebro = None
         self.mic, self.falante, self.registro = mic, falante, registro
         self.expressoes, self.uso, self.memoria = expressoes, uso, memoria
         self.persona, self.tela, self.notificar = persona, tela, notificar
-        self.min_fala_s = min_fala_s
+        self.min_fala_s, self.max_fala_s = min_fala_s, max_fala_s
+        self._corte: asyncio.TimerHandle | None = None
 
         self._loop: asyncio.AbstractEventLoop | None = None
         self._ativo = False                      # botão pressionado
@@ -97,11 +99,16 @@ class Assistente:
         fila, loop = self._fila_audio, self._loop
         self.mic.abrir(lambda pcm: loop.call_soon_threadsafe(fila.put_nowait, pcm))
         self._turno = self._tarefa(self._comecar_turno(fila))
+        # rede de segurança: se o "ptt stop" se perder, fecha o microfone sozinho
+        self._corte = self._loop.call_later(self.max_fala_s, lambda: self._tarefa(self.ptt_fim()))
 
     async def ptt_fim(self) -> None:
         if not self._ativo:
             return
         self._ativo = False
+        if self._corte:
+            self._corte.cancel()
+            self._corte = None
         self.mic.fechar()
         duracao = time.monotonic() - self._t0
         turno, self._turno = self._turno, None
