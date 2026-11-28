@@ -13,7 +13,9 @@ from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
 from .config import POSES, Config  # noqa: E402
 
 CSS = b"""
-window.mascote { background: transparent; }
+window.mascote, window.mascote.background, window.mascote > * {
+  background: none; background-color: transparent; box-shadow: none; border: none;
+}
 .balao {
   background: alpha(#1e1e2e, 0.92); color: #cdd6f4;
   border: 2px solid #cba6f7; border-radius: 14px;
@@ -27,8 +29,9 @@ class Mascote:
         self._ao_pressionar, self._ao_soltar = ao_pressionar, ao_soltar
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
+        # acima de USER: o gtk.css do tema (~/.config/gtk-4.0) pinta o fundo de toda janela
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
-                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.janela = Gtk.ApplicationWindow(application=app, title="assistente-chibi")
         self.janela.add_css_class("mascote")
         Layer.init_for_window(self.janela)
