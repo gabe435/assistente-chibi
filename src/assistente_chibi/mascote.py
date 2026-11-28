@@ -21,12 +21,22 @@ from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
 
 from .config import POSES, Config  # noqa: E402
 from .posicao import Posicao, arrastar, carregar, limitar, salvar  # noqa: E402
+from .reacao import BRAVA_MS, Reacao  # noqa: E402
 
-CSS = b"""
+CSS = """
 window.mascote, window.mascote.background, window.balao-janela, window.balao-janela.background {
   background: none; background-color: transparent; box-shadow: none; border: none;
 }
 window.mascote.arrastando { opacity: 0.55; }
+/* quique ao pousar: achata, pula, assenta. translateY compensa a escala (origem no centro)
+   para os pés ficarem no chão. */
+@keyframes quique {
+  0%   { transform: translateY(12px) scale(1.12, 0.85); }
+  35%  { transform: translateY(-10px) scale(0.94, 1.06); }
+  65%  { transform: translateY(3px) scale(1.04, 0.97); }
+  100% { transform: none; }
+}
+picture.quique { animation: quique 400ms ease-out; }
 .balao {
   background: alpha(#1e1e2e, 0.92); color: #cdd6f4;
   border: 2px solid #cba6f7; border-radius: 14px;
@@ -67,9 +77,10 @@ class Mascote:
         self._pos = carregar(arquivo_posicao, padrao) if arquivo_posicao else padrao
         self._pos = limitar(self._pos, *_tamanho_tela(), self._tam)
         self._visivel = True
+        self._reacao = Reacao()
 
         prov = Gtk.CssProvider()
-        prov.load_from_data(CSS)
+        prov.load_from_string(CSS)
         # acima de USER: o gtk.css do tema (~/.config/gtk-4.0) pinta o fundo de toda janela
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
@@ -120,16 +131,22 @@ class Mascote:
     def _arraste_inicio(self, *_):
         self.janela.add_css_class("arrastando")
         self._figura.set_cursor(Gdk.Cursor.new_from_name("grabbing"))
+        self._mostrar_textura(self._reacao.pegar())            # "ei!": surpresa ao ser pega
 
     def _arraste_fim(self, _g, dx: float, dy: float):
         # arraste e solte: a janela não se move durante o arraste (mover ao vivo no Wayland treme),
         # então o deslocamento recebido é exatamente o do mouse
         self.janela.remove_css_class("arrastando")
         self._figura.set_cursor(None)
-        if abs(dx) < 4 and abs(dy) < 4:
+        moveu = abs(dx) >= 4 or abs(dy) >= 4
+        token = self._reacao.soltar(moveu)
+        self._mostrar_textura(self._reacao.pose)
+        if not moveu:
             return
         self._pos = limitar(arrastar(self._pos, dx, dy), *_tamanho_tela(), self._tam)
         self._aplicar_posicao()
+        self._quicar()
+        GLib.timeout_add(BRAVA_MS, self._fim_braveza, token)  # brava um pouco, depois volta
         if self._arquivo_posicao:
             try:
                 salvar(self._arquivo_posicao, self._pos)
@@ -146,11 +163,26 @@ class Mascote:
     def visivel(self, sim: bool) -> None:
         GLib.idle_add(self._mostrar, sim)
 
+    def _quicar(self) -> None:
+        # remove e recoloca a classe no próximo quadro para a animação recomeçar sempre
+        self._figura.remove_css_class("quique")
+        GLib.idle_add(lambda: self._figura.add_css_class("quique") or False)
+        GLib.timeout_add(450, lambda: self._figura.remove_css_class("quique") or False)
+
+    def _fim_braveza(self, token: int) -> bool:
+        pose = self._reacao.acabou(token)
+        if pose is not None:
+            self._mostrar_textura(pose)
+        return False
+
     def _pose(self, nome: str) -> bool:
+        self._mostrar_textura(self._reacao.base_mudou(nome))
+        return False
+
+    def _mostrar_textura(self, nome: str) -> None:
         t = self._texturas.get(nome) or self._texturas.get("parada")
         if t is not None:
             self._figura.set_paintable(t)
-        return False
 
     def _texto(self, texto: str | None) -> bool:
         # esconde e mostra de novo: assim a janela do balão encolhe quando o texto fica menor
