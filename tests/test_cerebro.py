@@ -301,7 +301,8 @@ def test_turnos_cai_para_modelo_reserva_quando_sobrecarregado():
             if isinstance(e, FimResposta):
                 return evs
     evs = asyncio.run(asyncio.wait_for(cenario(), 2))
-    assert usados == ["a", "b", "c", "c"] and TextoSaida("Oi.") in evs
+    # a -> b -> c; depois (transcrição em 2º plano, se já começou) só o c, que funcionou
+    assert usados[:3] == ["a", "b", "c"] and set(usados[3:]) <= {"c"} and TextoSaida("Oi.") in evs
     assert not any(isinstance(e, Erro) for e in evs)
 
 
