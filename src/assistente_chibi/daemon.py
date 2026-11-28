@@ -100,6 +100,8 @@ class Assistente:
         self.mic.abrir(lambda pcm: loop.call_soon_threadsafe(fila.put_nowait, pcm))
         self._turno = self._tarefa(self._comecar_turno(fila))
         # rede de segurança: se o "ptt stop" se perder, fecha o microfone sozinho
+        if self._corte:
+            self._corte.cancel()
         self._corte = self._loop.call_later(self.max_fala_s, lambda: self._tarefa(self.ptt_fim()))
 
     async def ptt_fim(self) -> None:
@@ -132,10 +134,17 @@ class Assistente:
             self.mic.fechar()
             self._falhar()
             return False
-        await self.cerebro.inicio_fala()
-        while (pcm := await fila.get()) is not None:
-            await self.cerebro.enviar_audio(pcm)
-        await self.cerebro.fim_fala()
+        try:
+            await self.cerebro.inicio_fala()
+            while (pcm := await fila.get()) is not None:
+                await self.cerebro.enviar_audio(pcm)
+            await self.cerebro.fim_fala()
+        except Exception as e:                   # sessão morreu no meio: próximo turno reconecta
+            self._ativo = False
+            self.mic.fechar()
+            self.notificar(f"A conexão com o Gemini caiu: {e}")
+            self._falhar()
+            return False
         self._estado(Estado.PENSANDO)
         return True
 

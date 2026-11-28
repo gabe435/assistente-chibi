@@ -98,6 +98,8 @@ class CerebroLive:
             raise
         except Exception as e:
             self._fila.put_nowait(Erro(f"conexão com o Gemini caiu: {e}"))
+        # a sessão acabou (erro ou servidor fechou): marca desconectado para o próximo turno reconectar
+        await self._fechar_sessao()
 
     async def _reconectar(self) -> None:
         await self._fechar_sessao()

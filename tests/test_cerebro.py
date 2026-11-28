@@ -176,3 +176,29 @@ def test_segredo_ler_e_guardar():
     assert vistos[1][1] == "xyz" and "xyz" not in vistos[1][0]       # chave vai por stdin, não no argv
     assert ler_chave(lambda a, **k: NS(returncode=1, stdout="")) is None
     assert guardar_chave("   ", rodar) is False
+
+
+class SessaoQueAcaba(SessaoFake):
+    async def receive(self):
+        for m in self.mensagens:
+            yield m                                   # e termina: servidor fechou a sessão
+
+
+class SessaoQueQuebra(SessaoFake):
+    async def receive(self):
+        raise ConnectionResetError("caiu")
+        yield
+
+
+def test_live_sessao_encerrada_marca_desconectado():
+    for sessao in (SessaoQueAcaba(), SessaoQueQuebra()):
+        c = CerebroLive(modelo="m", voz="", conectar=Conector(sessao))
+
+        async def cenario():
+            await c.conectar("P", [])
+            for _ in range(50):
+                if not c.conectado:
+                    break
+                await asyncio.sleep(0.01)
+            return c.conectado
+        assert asyncio.run(cenario()) is False, type(sessao).__name__

@@ -330,3 +330,45 @@ def test_soltar_perdido_fecha_microfone_sozinho(tmp_path):
         await a.ptt_fim()                          # stop atrasado é ignorado
         await a.parar()
     asyncio.run(cenario())
+
+
+def test_envio_falha_no_meio_nao_trava_e_reconecta(tmp_path):
+    class CerebroQuebrado(CerebroFake):
+        async def inicio_fala(self):
+            self.conectado = False                    # sessão morreu
+            raise ConnectionError("sessão fechada")
+
+    async def cenario():
+        c = CerebroQuebrado()
+        a, _, exp, _, notas = montar(tmp_path, cerebro=c)
+        await a.ptt_inicio()
+        await asyncio.sleep(0.15)
+        await a.ptt_fim()                             # não pode levantar
+        await esperar(lambda: notas)
+        assert exp.estado is Estado.OCIOSO and exp.pose() == "triste" and not a.mic.aberto
+        await a.ptt_inicio()
+        await asyncio.sleep(0.15)
+        await a.ptt_fim()
+        assert c.log.count("conectar") == 2           # tentou reconectar
+        await a.parar()
+    asyncio.run(cenario())
+
+
+def test_timer_de_corte_antigo_nao_corta_fala_nova(tmp_path):
+    class FalhaUmaVez(CerebroFake):
+        async def conectar(self, instrucao, decls):
+            if not self.log:
+                self.log.append("falhou")
+                raise ConnectionError("sem internet")
+            await super().conectar(instrucao, decls)
+
+    async def cenario():
+        a, c, exp, _, notas = montar(tmp_path, cerebro=FalhaUmaVez(), max_fala_s=0.4)
+        await a.ptt_inicio()                       # falha ao conectar em ~0.1 s, sem ptt_fim
+        await esperar(lambda: notas)
+        await asyncio.sleep(0.1)
+        await a.ptt_inicio()                       # fala nova (conecta)
+        await asyncio.sleep(0.3)                   # o timer antigo (0.4 s) dispara aqui
+        assert a.mic.aberto, "timer da fala anterior cortou a fala nova"
+        await a.parar()
+    asyncio.run(cenario())
