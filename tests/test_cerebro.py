@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 from google.genai import types as t
 
@@ -144,11 +145,10 @@ def test_turnos_fim_sem_audio_nao_chama_api():
     chamadas = []
 
     class Cliente:
-        class aio:
-            class models:
-                @staticmethod
-                async def generate_content(**kw):
-                    chamadas.append(kw)
+        class models:
+            @staticmethod
+            def generate_content(**kw):
+                chamadas.append(kw)
     c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="tts", voz="v")
 
     async def cenario():
@@ -202,3 +202,127 @@ def test_live_sessao_encerrada_marca_desconectado():
                 await asyncio.sleep(0.01)
             return c.conectado
         assert asyncio.run(cenario()) is False, type(sessao).__name__
+
+
+def test_turnos_gemini_que_nao_responde_vira_erro_e_nao_trava():
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(**kw):
+                time.sleep(1)
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", timeout_s=0.2)
+
+    async def cenario():
+        await c.conectar("P", [])
+        await c.inicio_fala()
+        await c.enviar_audio(b"\x00\x00" * 10)
+        await c.fim_fala()
+        evs = []
+        async for e in c.eventos():
+            evs.append(e)
+            if isinstance(e, FimResposta):
+                return evs
+    evs = asyncio.run(asyncio.wait_for(cenario(), 2))
+    assert isinstance(evs[0], Erro) and "demorou" in evs[0].msg
+
+
+def test_turnos_ferramenta_sem_resposta_nao_trava():
+    from google.genai import types as gt
+
+    class R:
+        candidates = [type("C", (), {"content": gt.Content(role="model", parts=[
+            gt.Part(function_call=gt.FunctionCall(name="volume", args={"nivel": 10}))])})()]
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(**kw):
+                return R()
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", timeout_s=0.2)
+
+    async def cenario():
+        await c.conectar("P", [])
+        await c.inicio_fala()
+        await c.enviar_audio(b"\x00\x00" * 10)
+        await c.fim_fala()
+        evs = []
+        async for e in c.eventos():
+            evs.append(e)
+            if isinstance(e, FimResposta):
+                return evs
+    evs = asyncio.run(asyncio.wait_for(cenario(), 2))
+    assert isinstance(evs[0], Chamada) and any(isinstance(e, Erro) for e in evs)
+
+
+def test_turnos_cai_para_modelo_reserva_quando_sobrecarregado():
+    from google.genai import types as gt
+
+    class ErroApi(Exception):
+        def __init__(self, code):
+            super().__init__(f"{code} erro")
+            self.code = code
+
+    usados = []
+
+    class R:
+        candidates = [type("C", (), {"content": gt.Content(role="model", parts=[gt.Part(text="Oi.")])})()]
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, **kw):
+                usados.append(model)
+                if model == "a":
+                    raise ErroApi(503)
+                if model == "b":
+                    raise ErroApi(429)
+                return R()
+
+    class VozFake:
+        def sintetizar(self, t):
+            return b"\x00\x00"
+
+    c = CerebroTurnos(cliente=Cliente, modelo="a", modelo_tts="", voz="", voz_local=VozFake(),
+                      reservas=["b", "c"])
+
+    async def cenario():
+        await c.conectar("P", [])
+        await c.inicio_fala()
+        await c.enviar_audio(b"\x00\x00" * 10)
+        await c.fim_fala()
+        evs = []
+        async for e in c.eventos():
+            evs.append(e)
+            if isinstance(e, FimResposta):
+                return evs
+    evs = asyncio.run(asyncio.wait_for(cenario(), 2))
+    assert usados == ["a", "b", "c"] and TextoSaida("Oi.") in evs
+    assert not any(isinstance(e, Erro) for e in evs)
+
+
+def test_turnos_erro_que_nao_e_de_disponibilidade_nao_tenta_reserva():
+    class ErroApi(Exception):
+        code = 400
+
+    usados = []
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, **kw):
+                usados.append(model)
+                raise ErroApi("pedido inválido")
+    c = CerebroTurnos(cliente=Cliente, modelo="a", modelo_tts="", voz="", reservas=["b"])
+
+    async def cenario():
+        await c.conectar("P", [])
+        await c.inicio_fala()
+        await c.enviar_audio(b"\x00\x00" * 10)
+        await c.fim_fala()
+        evs = []
+        async for e in c.eventos():
+            evs.append(e)
+            if isinstance(e, FimResposta):
+                return evs
+    evs = asyncio.run(asyncio.wait_for(cenario(), 2))
+    assert usados == ["a"] and isinstance(evs[0], Erro)
