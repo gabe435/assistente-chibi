@@ -31,13 +31,13 @@ def apps(tmp_path):
 def test_abrir_app_por_nome(apps):
     ex = ExecutorFake()
     r = nivel1.abrir_app("spotify", ex, dirs=apps)
-    assert r["ok"] and ex.chamadas == [["gtk-launch", "spotify.desktop"]]
+    assert r["ok"] and ex.chamadas == [["setsid", "-f", "gtk-launch", "spotify.desktop"]]
 
 
 def test_abrir_app_pelo_name_case_insensitive(apps):
     ex = ExecutorFake()
     assert nivel1.abrir_app("ARQUIVOS", ex, dirs=apps)["ok"]
-    assert ex.chamadas == [["gtk-launch", "org.gnome.Nautilus.desktop"]]
+    assert ex.chamadas == [["setsid", "-f", "gtk-launch", "org.gnome.Nautilus.desktop"]]
 
 
 def test_abrir_app_inexistente(apps):

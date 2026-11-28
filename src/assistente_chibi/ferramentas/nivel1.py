@@ -49,11 +49,11 @@ def abrir_app(nome: str, ex: Executor, dirs: list[Path] | None = None) -> dict:
                 continue
             chaves = [arq.stem.lower()] + [n.lower() for n in nomes]
             if alvo in chaves:
-                return _rodar(ex, ["gtk-launch", arq.name], app=arq.stem)
+                return _rodar(ex, ["setsid", "-f", "gtk-launch", arq.name], app=arq.stem)
             if any(alvo in c for c in chaves):
                 candidatos.append(arq)
     if len(candidatos) == 1:
-        return _rodar(ex, ["gtk-launch", candidatos[0].name], app=candidatos[0].stem)
+        return _rodar(ex, ["setsid", "-f", "gtk-launch", candidatos[0].name], app=candidatos[0].stem)
     if candidatos:
         return _erro(f"mais de um app parecido com {nome!r}: "
                      + ", ".join(c.stem for c in candidatos[:5]))
