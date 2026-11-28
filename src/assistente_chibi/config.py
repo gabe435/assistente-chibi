@@ -43,6 +43,7 @@ class Caminhos:
     socket: Path
     persona: Path
     expressoes: Path
+    posicao: Path
 
 
 def caminhos(raiz: Path = RAIZ_PROJETO) -> Caminhos:
@@ -57,6 +58,7 @@ def caminhos(raiz: Path = RAIZ_PROJETO) -> Caminhos:
         socket=run / "assistente-chibi.sock",
         persona=raiz / "persona.md",
         expressoes=raiz / "expressoes.toml",
+        posicao=dados / "posicao.json",
     )
 
 

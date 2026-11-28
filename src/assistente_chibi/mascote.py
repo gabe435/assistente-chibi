@@ -1,5 +1,14 @@
-"""Mascote: janela GTK4 na camada overlay (gtk4-layer-shell), canto inferior direito."""
+"""Mascote: janela GTK4 na camada overlay (gtk4-layer-shell), canto inferior direito.
+
+- Tamanho FIXO (altura_mascote, em pixels lógicos); as imagens são carregadas na resolução real da tela
+  (escala do monitor), então ficam nítidas e nunca são ampliadas.
+- O balão de fala é uma janela separada, logo acima dela: aparecer/sumir não muda o tamanho da Rukia.
+- Botão esquerdo: segurar para falar (ou cancelar uma confirmação).
+- Botão direito: arrastar e soltar para mudar de lugar; a posição fica salva.
+"""
 from __future__ import annotations
+
+from pathlib import Path
 
 import gi
 
@@ -11,54 +20,79 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
 
 from .config import POSES, Config  # noqa: E402
+from .posicao import Posicao, arrastar, carregar, limitar, salvar  # noqa: E402
 
 CSS = b"""
-window.mascote, window.mascote.background, window.mascote > * {
+window.mascote, window.mascote.background, window.balao-janela, window.balao-janela.background {
   background: none; background-color: transparent; box-shadow: none; border: none;
 }
+window.mascote.arrastando { opacity: 0.55; }
 .balao {
   background: alpha(#1e1e2e, 0.92); color: #cdd6f4;
   border: 2px solid #cba6f7; border-radius: 14px;
   padding: 8px 12px; font-size: 13px;
 }
 """
+ESPACO_BALAO = 6
+
+
+def _escala_tela() -> float:
+    mons = Gdk.Display.get_default().get_monitors()
+    escalas = [mons.get_item(i).get_scale() for i in range(mons.get_n_items())]
+    return max(escalas, default=1.0)
+
+
+def _tamanho_tela() -> tuple[int, int]:
+    mons = Gdk.Display.get_default().get_monitors()
+    if mons.get_n_items() == 0:
+        return 1920, 1080
+    g = mons.get_item(0).get_geometry()
+    return g.width, g.height
+
+
+def _camada(janela: Gtk.Window, nome: str) -> None:
+    Layer.init_for_window(janela)
+    Layer.set_namespace(janela, nome)
+    Layer.set_layer(janela, Layer.Layer.OVERLAY)
+    Layer.set_keyboard_mode(janela, Layer.KeyboardMode.NONE)
+    Layer.set_anchor(janela, Layer.Edge.BOTTOM, True)
+    Layer.set_anchor(janela, Layer.Edge.RIGHT, True)
 
 
 class Mascote:
-    def __init__(self, app: Gtk.Application, config: Config, ao_pressionar, ao_soltar):
+    def __init__(self, app: Gtk.Application, config: Config, ao_pressionar, ao_soltar,
+                 arquivo_posicao: Path | None = None):
         self._ao_pressionar, self._ao_soltar = ao_pressionar, ao_soltar
+        self._tam = config.altura_mascote
+        self._arquivo_posicao = arquivo_posicao
+        padrao = Posicao(config.margem, config.margem)
+        self._pos = carregar(arquivo_posicao, padrao) if arquivo_posicao else padrao
+        self._pos = limitar(self._pos, *_tamanho_tela(), self._tam)
+        self._visivel = True
+
         prov = Gtk.CssProvider()
         prov.load_from_data(CSS)
         # acima de USER: o gtk.css do tema (~/.config/gtk-4.0) pinta o fundo de toda janela
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
-        self.janela = Gtk.ApplicationWindow(application=app, title="assistente-chibi")
+
+        # -- a Rukia: tamanho fixo ------------------------------------------
+        self.janela = Gtk.ApplicationWindow(application=app, title="assistente-chibi", resizable=False)
         self.janela.add_css_class("mascote")
-        Layer.init_for_window(self.janela)
-        Layer.set_namespace(self.janela, "assistente-chibi")
-        Layer.set_layer(self.janela, Layer.Layer.OVERLAY)
-        Layer.set_keyboard_mode(self.janela, Layer.KeyboardMode.NONE)
-        for borda in (Layer.Edge.BOTTOM, Layer.Edge.RIGHT):
-            Layer.set_anchor(self.janela, borda, True)
-            Layer.set_margin(self.janela, borda, config.margem)
+        _camada(self.janela, "assistente-chibi")
+        self._figura = Gtk.Picture(can_shrink=True, content_fit=Gtk.ContentFit.CONTAIN,
+                                   hexpand=False, vexpand=False)
+        self._figura.set_size_request(self._tam, self._tam)
+        self.janela.set_child(self._figura)
+        self.janela.set_default_size(self._tam, self._tam)
 
-        caixa = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        self._balao = Gtk.Label(wrap=True, max_width_chars=28, xalign=0, visible=False)
-        self._balao.add_css_class("balao")
-        self._balao.set_halign(Gtk.Align.END)
-        self._figura = Gtk.Picture(can_shrink=True, content_fit=Gtk.ContentFit.CONTAIN)
-        self._figura.set_size_request(config.altura_mascote, config.altura_mascote)
-        self._figura.set_halign(Gtk.Align.END)
-        caixa.append(self._balao)
-        caixa.append(self._figura)
-        self.janela.set_child(caixa)
-
-        # carrega já reduzida: o tamanho natural da imagem é o que define o tamanho da camada
+        # imagens na resolução física (ex.: 160 lógicos × 1,25 = 200 px), reduzidas com boa qualidade
+        px = round(self._tam * _escala_tela())
         self._texturas = {}
         for p in POSES:
             arq = config.dir_arte / f"{p}.png"
             if arq.is_file():
-                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(arq), -1, config.altura_mascote, True)
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(arq), px, px, True)
                 self._texturas[p] = Gdk.Texture.new_for_pixbuf(pb)
 
         clique = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
@@ -67,10 +101,50 @@ class Mascote:
         clique.connect("cancel", lambda *a: self._ao_soltar())
         self._figura.add_controller(clique)
 
-        self.mostrar_pose("parada")
+        arraste = Gtk.GestureDrag(button=Gdk.BUTTON_SECONDARY)
+        arraste.connect("drag-begin", self._arraste_inicio)
+        arraste.connect("drag-end", self._arraste_fim)
+        self._figura.add_controller(arraste)
+
+        # -- balão: janela própria, logo acima dela --------------------------
+        self._balao_janela = Gtk.Window(application=app, title="assistente-chibi-balao", resizable=False)
+        self._balao_janela.add_css_class("balao-janela")
+        _camada(self._balao_janela, "assistente-chibi-balao")
+        self._balao = Gtk.Label(wrap=True, width_chars=22, max_width_chars=30, xalign=0)
+        self._balao.add_css_class("balao")
+        self._balao_janela.set_child(self._balao)
+
+        self._aplicar_posicao()
+        self._pose("parada")
         self.janela.present()
 
-    # Todos os métodos podem ser chamados de qualquer thread: repassam para o loop do GTK.
+    # -- posição ---------------------------------------------------------------
+    def _aplicar_posicao(self) -> None:
+        Layer.set_margin(self.janela, Layer.Edge.RIGHT, self._pos.direita)
+        Layer.set_margin(self.janela, Layer.Edge.BOTTOM, self._pos.baixo)
+        Layer.set_margin(self._balao_janela, Layer.Edge.RIGHT, self._pos.direita)
+        Layer.set_margin(self._balao_janela, Layer.Edge.BOTTOM, self._pos.baixo + self._tam + ESPACO_BALAO)
+
+    def _arraste_inicio(self, *_):
+        self.janela.add_css_class("arrastando")
+        self._figura.set_cursor(Gdk.Cursor.new_from_name("grabbing"))
+
+    def _arraste_fim(self, _g, dx: float, dy: float):
+        # arraste e solte: a janela não se move durante o arraste (mover ao vivo no Wayland treme),
+        # então o deslocamento recebido é exatamente o do mouse
+        self.janela.remove_css_class("arrastando")
+        self._figura.set_cursor(None)
+        if abs(dx) < 4 and abs(dy) < 4:
+            return
+        self._pos = limitar(arrastar(self._pos, dx, dy), *_tamanho_tela(), self._tam)
+        self._aplicar_posicao()
+        if self._arquivo_posicao:
+            try:
+                salvar(self._arquivo_posicao, self._pos)
+            except OSError:
+                pass
+
+    # -- API (qualquer thread: repassa para o loop do GTK) ---------------------
     def mostrar_pose(self, nome: str) -> None:
         GLib.idle_add(self._pose, nome)
 
@@ -78,7 +152,7 @@ class Mascote:
         GLib.idle_add(self._texto, texto)
 
     def visivel(self, sim: bool) -> None:
-        GLib.idle_add(self.janela.set_visible, sim)
+        GLib.idle_add(self._mostrar, sim)
 
     def _pose(self, nome: str) -> bool:
         t = self._texturas.get(nome) or self._texturas.get("parada")
@@ -87,13 +161,26 @@ class Mascote:
         return False
 
     def _texto(self, texto: str | None) -> bool:
+        # esconde e mostra de novo: assim a janela do balão encolhe quando o texto fica menor
+        self._balao_janela.set_visible(False)
         self._balao.set_label(texto or "")
-        self._balao.set_visible(bool(texto))
+        if texto and self._visivel:
+            self._balao_janela.set_default_size(1, 1)
+            self._balao_janela.present()
+        return False
+
+    def _mostrar(self, sim: bool) -> bool:
+        self._visivel = sim
+        self.janela.set_visible(sim)
+        if not sim:
+            self._balao_janela.set_visible(False)
+        elif self._balao.get_label():
+            self._balao_janela.present()
         return False
 
 
 def _demo() -> None:
-    """python -m assistente_chibi.mascote --demo : passa pelas 14 poses, 1 por segundo."""
+    """python -m assistente_chibi.demo : passa pelas 14 poses, 1 por segundo."""
     from .config import caminhos, carregar_config
     app = Gtk.Application(application_id="dev.assistente.chibi.demo")
 
@@ -109,14 +196,9 @@ def _demo() -> None:
                 app_.quit()
                 return False
             m.mostrar_pose(p)
-            m.balao(f"Pose: {p}. Clique em mim para testar." if p != "dormindo" else None)
+            m.balao(None if p == "dormindo" else
+                    f"Pose: {p}." + (" Um texto mais comprido para testar o balão." if len(p) % 2 else ""))
             return True
         GLib.timeout_add(1000, proxima)
     app.connect("activate", ativar)
     app.run([])
-
-
-if __name__ == "__main__":
-    import sys
-    if "--demo" in sys.argv:
-        _demo()  # rode via: python -m assistente_chibi.demo
