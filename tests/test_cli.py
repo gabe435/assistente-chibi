@@ -50,3 +50,20 @@ def test_socket_ida_e_volta(tmp_path):
 
 def test_enviar_sem_daemon(tmp_path):
     assert enviar(tmp_path / "nada.sock", "status") is None
+
+
+def test_segredo_guarda_chaves_separadas_por_conta():
+    from assistente_chibi.segredo import guardar_chave, ler_chave
+    vistos = []
+
+    class P:
+        returncode, stdout = 0, "K\n"
+
+    def rodar(cmd, **kw):
+        vistos.append(cmd)
+        return P()
+    assert guardar_chave("K", rodar=rodar, conta="azure")
+    assert ler_chave(rodar=rodar, conta="azure") == "K"
+    assert all(c[c.index("conta") + 1] == "azure" for c in vistos)
+    ler_chave(rodar=rodar)
+    assert vistos[-1][vistos[-1].index("conta") + 1] == "gemini"       # padrão continua o Gemini
