@@ -88,10 +88,7 @@ def rodar_daemon() -> int:
         if "assistente" in estado:               # já ativo (segunda instância)
             return
         app_.hold()
-        mascote = Mascote(app_, cfg,
-                          ao_pressionar=lambda: no_loop(estado["assistente"].clique_mascote_pressionar()),
-                          ao_soltar=lambda: no_loop(estado["assistente"].clique_mascote_soltar()),
-                          arquivo_posicao=cam.posicao)
+        mascote = Mascote(app_, cfg, arquivo_posicao=cam.posicao)
         expressoes.ao_mudar = mascote.mostrar_pose
         a = Assistente(fabrica_cerebro=_fabrica_cerebro(cfg), mic=Microfone(), falante=AltoFalante(),
                        registro=Registro(ExecutorReal(cwd=str(Path.home())), ConfirmadorNotify(),

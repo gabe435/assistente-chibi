@@ -246,29 +246,6 @@ def test_confirmacao_sim_nao_executa_cancela_cancela(tmp_path):
     asyncio.run(cenario())
 
 
-def test_clique_no_mascote_durante_confirmacao_cancela(tmp_path):
-    async def cenario():
-        a, c, *_ = montar(tmp_path)
-        a.registro.pendente = PedidoFake()
-        await a.clique_mascote_pressionar()
-        await a.clique_mascote_soltar()
-        assert a.registro.pendente.cancelado and not a.mic.aberto
-        await a.parar()
-    asyncio.run(cenario())
-
-
-def test_clique_no_mascote_sem_pendencia_e_push_to_talk(tmp_path):
-    async def cenario():
-        a, c, exp, *_ = montar(tmp_path)
-        await a.clique_mascote_pressionar()
-        assert a.mic.aberto and exp.pose() == "ouvindo"
-        await asyncio.sleep(0.15)
-        await a.clique_mascote_soltar()
-        assert c.log[-1] == "fim"
-        await a.parar()
-    asyncio.run(cenario())
-
-
 def test_limite_diario_nao_abre_microfone(tmp_path):
     """Review Focus 5."""
     async def cenario():

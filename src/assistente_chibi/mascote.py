@@ -3,8 +3,8 @@
 - Tamanho FIXO (altura_mascote, em pixels lógicos); as imagens são carregadas na resolução real da tela
   (escala do monitor), então ficam nítidas e nunca são ampliadas.
 - O balão de fala é uma janela separada, logo acima dela: aparecer/sumir não muda o tamanho da Rukia.
-- Botão esquerdo: segurar para falar (ou cancelar uma confirmação).
-- Botão direito: arrastar e soltar para mudar de lugar; a posição fica salva.
+- Mouse (qualquer botão): só arrastar e soltar para mudar de lugar; a posição fica salva.
+  Falar é só pelo atalho (Super + A).
 """
 from __future__ import annotations
 
@@ -60,9 +60,7 @@ def _camada(janela: Gtk.Window, nome: str) -> None:
 
 
 class Mascote:
-    def __init__(self, app: Gtk.Application, config: Config, ao_pressionar, ao_soltar,
-                 arquivo_posicao: Path | None = None):
-        self._ao_pressionar, self._ao_soltar = ao_pressionar, ao_soltar
+    def __init__(self, app: Gtk.Application, config: Config, arquivo_posicao: Path | None = None):
         self._tam = config.altura_mascote
         self._arquivo_posicao = arquivo_posicao
         padrao = Posicao(config.margem, config.margem)
@@ -95,13 +93,7 @@ class Mascote:
                 pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(arq), px, px, True)
                 self._texturas[p] = Gdk.Texture.new_for_pixbuf(pb)
 
-        clique = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
-        clique.connect("pressed", lambda *a: self._ao_pressionar())
-        clique.connect("released", lambda *a: self._ao_soltar())
-        clique.connect("cancel", lambda *a: self._ao_soltar())
-        self._figura.add_controller(clique)
-
-        arraste = Gtk.GestureDrag(button=Gdk.BUTTON_SECONDARY)
+        arraste = Gtk.GestureDrag(button=0)          # 0 = qualquer botão
         arraste.connect("drag-begin", self._arraste_inicio)
         arraste.connect("drag-end", self._arraste_fim)
         self._figura.add_controller(arraste)
@@ -185,8 +177,7 @@ def _demo() -> None:
     app = Gtk.Application(application_id="dev.assistente.chibi.demo")
 
     def ativar(app_):
-        m = Mascote(app_, carregar_config(caminhos().config), lambda: print("pressionou"),
-                    lambda: print("soltou"))
+        m = Mascote(app_, carregar_config(caminhos().config))
         poses = iter(POSES * 2)
 
         def proxima():

@@ -41,7 +41,6 @@ class Assistente:
         self._relogio: asyncio.Task | None = None
         self._texto = ""
         self._resposta_completa = True
-        self._clique_cancelou = False
         self._limpar_balao: asyncio.TimerHandle | None = None
 
         falante.ao_iniciar = lambda: self._no_loop(self._audio_comecou)
@@ -161,20 +160,6 @@ class Assistente:
         if self._leitor is None or self._leitor.done():
             self._leitor = self._tarefa(self._ler_eventos())
         return True
-
-    # -- clique no mascote ---------------------------------------------------
-    async def clique_mascote_pressionar(self) -> None:
-        self._iniciar_loop()
-        if self.registro.cancelar_pendente():    # clicar nela durante a confirmação = cancelar
-            self._clique_cancelou = True
-            return
-        await self.ptt_inicio()
-
-    async def clique_mascote_soltar(self) -> None:
-        if self._clique_cancelou:
-            self._clique_cancelou = False
-            return
-        await self.ptt_fim()
 
     # -- eventos do cérebro --------------------------------------------------
     async def _ler_eventos(self) -> None:

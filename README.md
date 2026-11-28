@@ -3,7 +3,8 @@
 Assistente de voz para Linux (Hyprland) com um mascote chibi no canto da tela.
 Você segura um atalho e fala; ela responde em voz alta usando o Gemini e controla o PC.
 
-- **Conversa por voz** com push-to-talk (`Super + A` segurado, ou segurar o clique no mascote).
+- **Conversa por voz** com push-to-talk (`Super + A` segurado).
+- **Mascote** fica no canto; arraste com o mouse para mudar de lugar (a posição fica salva).
 - **Dois modos:** `live` (Gemini Live, áudio nos dois sentidos, precisa de cota paga) e `turnos`
   (o Gemini entende o áudio e responde em texto, e a **voz local Kokoro** fala; funciona no nível
   grátis). No `turnos`, `modelos_reserva` entra em ação se o modelo principal estiver sobrecarregado.
@@ -85,7 +86,7 @@ avisa e para de ouvir até o dia seguinte. Acompanhe com `assistente uso`.
   bloquear a tela, hora/bateria. Rodam direto.
 - **Comandos de terminal (nível 2):** ela pede confirmação por uma notificação com os botões
   **Executar / Cancelar**. **Só o clique em Executar roda o comando.** Por voz você só consegue
-  *cancelar* ("não", "cancela", "deixa"). Clicar no mascote também cancela. Sem resposta em 30 s,
+  *cancelar* ("não", "cancela", "deixa"). Sem resposta em 30 s,
   nada roda.
 - `sudo`, `pkexec`, `su`, `doas` e `run0` são recusados, mesmo escondidos dentro do comando.
 - A chave da API fica só no Secret Service (gnome-keyring), nunca em arquivo. O socket de
