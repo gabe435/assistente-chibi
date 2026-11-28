@@ -12,6 +12,7 @@ POSES = (
     "envergonhada", "triste", "comemorando", "confusa",
 )
 BACKENDS = ("live", "turnos")
+MOTORES_VOZ = ("kokoro", "edge")
 RAIZ_PROJETO = Path(__file__).resolve().parents[2]
 
 
@@ -23,6 +24,8 @@ class Config:
     modelos_reserva: list[str] = field(default_factory=list)   # turnos: se o principal estiver fora
     modelo_tts: str = ""
     voz: str = ""
+    motor_voz: str = "kokoro"           # "kokoro" (local, offline) ou "edge" (Microsoft, online, cai p/ kokoro)
+    voz_edge: str = "pt-BR-FranciscaNeural"
     voz_local: str = "pf_dora"          # Kokoro, usada no backend turnos quando modelo_tts está vazio
     velocidade_voz: float = 1.0
     altura_mascote: int = 160
@@ -71,6 +74,8 @@ def carregar_config(caminho: Path | None = None, raiz: Path = RAIZ_PROJETO) -> C
     if desconhecidos:
         raise ValueError(f"opções desconhecidas no config: {sorted(desconhecidos)}")
     c = Config(**dados)
+    if c.motor_voz not in MOTORES_VOZ:
+        raise ValueError(f"motor_voz inválido: {c.motor_voz!r} (use {' ou '.join(MOTORES_VOZ)})")
     if c.backend not in BACKENDS:
         raise ValueError(f"backend inválido: {c.backend!r} (use {' ou '.join(BACKENDS)})")
     c.dir_arte = raiz / "arte" if _arte_completa(raiz / "arte") else raiz / "arte-placeholder"

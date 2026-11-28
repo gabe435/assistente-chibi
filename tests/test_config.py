@@ -65,3 +65,14 @@ def test_modelos_reserva(tmp_path):
     p.write_text('modelos_reserva = ["x", "y"]\n')
     assert carregar_config(p, raiz=tmp_path).modelos_reserva == ["x", "y"]
     assert carregar_config(None, raiz=tmp_path).modelos_reserva == []
+
+
+def test_motor_de_voz(tmp_path):
+    p = tmp_path / "c.toml"
+    p.write_text('motor_voz = "edge"\nvoz_edge = "pt-BR-ThalitaMultilingualNeural"\n')
+    c = carregar_config(p, raiz=tmp_path)
+    assert (c.motor_voz, c.voz_edge) == ("edge", "pt-BR-ThalitaMultilingualNeural")
+    assert carregar_config(None, raiz=tmp_path).motor_voz == "kokoro"
+    p.write_text('motor_voz = "siri"\n')
+    with pytest.raises(ValueError):
+        carregar_config(p, raiz=tmp_path)

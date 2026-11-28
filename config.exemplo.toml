@@ -10,6 +10,10 @@ modelo_tts = ""
 voz = ""
 # voz local (Kokoro, grátis e offline): usada no backend "turnos" quando modelo_tts fica vazio
 # baixe kokoro-v1.0.int8.onnx e voices-v1.0.bin para ~/.local/share/assistente-chibi/voz/
+# motor de voz do modo turnos: "kokoro" (local, offline) ou "edge" (Microsoft, online, natural;
+# se falhar, cai para o kokoro). Vozes edge pt-BR: pt-BR-FranciscaNeural, pt-BR-ThalitaMultilingualNeural
+motor_voz = "kokoro"
+voz_edge = "pt-BR-FranciscaNeural"
 voz_local = "pf_dora"
 velocidade_voz = 1.0
 # mascote

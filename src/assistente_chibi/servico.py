@@ -34,9 +34,12 @@ def _fabrica_cerebro(cfg):
             if not cfg.modelo_turnos:
                 raise RuntimeError("backend turnos precisa de modelo_turnos no config.toml")
             voz_local = None
-            if not cfg.modelo_tts:                           # sem TTS do Gemini: voz local (Kokoro)
+            if not cfg.modelo_tts:                           # sem TTS do Gemini: voz local / Edge
                 from .voz_local import VozLocal
                 voz_local = VozLocal(cfg.voz_local, cfg.velocidade_voz)
+                if cfg.motor_voz == "edge":
+                    from .voz_edge import VozComReserva, VozEdge
+                    voz_local = VozComReserva(VozEdge(cfg.voz_edge, cfg.velocidade_voz), voz_local)
             return CerebroTurnos(cliente, cfg.modelo_turnos, cfg.modelo_tts, cfg.voz, voz_local=voz_local,
                                  reservas=cfg.modelos_reserva)
         from .cerebro.live import CerebroLive, escolher_modelo_live
