@@ -1,0 +1,86 @@
+# assistente-chibi
+
+Assistente de voz para Linux (Hyprland) com um mascote chibi no canto da tela.
+Você segura um atalho e fala; ela responde em voz alta usando o Gemini e controla o PC.
+
+- **Conversa por voz** com push-to-talk (`Super + A` segurado, ou segurar o clique no mascote).
+- **Gemini Live** (áudio nos dois sentidos) por padrão. Há também o backend `turnos`, mais barato.
+- **Personalidade** em `persona.md`: séria, confiante e um pouco mandona. Ela lembra fatos
+  (apelidos, preferências) em `~/.local/share/assistente-chibi/memoria.md`.
+- **Mascote** GTK4 na camada overlay, com 14 expressões. Ele some quando há janela em tela cheia
+  e dorme depois de 10 min parado.
+
+## Requisitos
+
+Fedora (testado no 44) com Hyprland 0.57+, uwsm, PipeWire e swaync.
+Pacotes: `python3-gobject gtk4 gtk4-layer-shell libnotify playerctl wireplumber libsecret`.
+
+## Instalação
+
+```bash
+git clone <este repo> ~/assistente-chibi && cd ~/assistente-chibi
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -e '.[dev]'
+.venv/bin/pytest -q                      # tudo verde
+
+.venv/bin/assistente chave               # cola a chave (aistudio.google.com/apikey)
+mkdir -p ~/.config/assistente-chibi && cp config.exemplo.toml ~/.config/assistente-chibi/config.toml
+
+mkdir -p ~/.config/systemd/user
+cp systemd/assistente-chibi.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now assistente-chibi
+```
+
+Atalho no Hyprland (config em Lua), com um bind ao apertar e outro ao soltar:
+
+```lua
+local assistente = os.getenv("HOME") .. "/assistente-chibi/.venv/bin/assistente"
+hl.bind("SUPER + A", hl.dsp.exec_cmd(assistente .. " ptt start"), { desc = "Assistente: segure para falar" })
+hl.bind("SUPER + A", hl.dsp.exec_cmd(assistente .. " ptt stop"),  { release = true, desc = "Assistente: soltar" })
+```
+
+Se o "soltar" se perder (por exemplo, se você soltar o Super antes do A), o microfone fecha
+sozinho depois de 60 s.
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `assistente daemon` | roda o assistente (normalmente pelo systemd) |
+| `assistente ptt start` / `stop` | começa / termina de falar |
+| `assistente status` | estado, pose e minutos de hoje |
+| `assistente uso` | minutos de hoje e dos últimos 7 dias |
+| `assistente chave` | guarda a chave da API no chaveiro do sistema |
+
+## Arte
+
+A personagem padrão (`arte-placeholder/`) é **original**, desenhada por `ferramentas/placeholder.py`.
+Para usar outra, coloque 14 PNGs em `arte/` com os nomes de `config.POSES`. Se as imagens vierem
+com tamanhos diferentes, iguale com `ferramentas/normaliza_chibi.py`.
+
+**`arte/` não vai para o git.** Arte de personagens de terceiros (anime etc.) tem dono. Use só para
+você e não redistribua.
+
+## Custo: limite diário
+
+O Gemini Live cobra por minuto de áudio, e a assinatura Gemini Pro (app) **não** cobre a API.
+Por isso existe `limite_diario_min` (padrão: **60**) no `config.toml`. Ao atingir o limite, ela
+avisa e para de ouvir até o dia seguinte. Acompanhe com `assistente uso`.
+
+## Segurança
+
+- **Ações prontas (nível 1):** abrir apps, música, volume, wallpaper, workspaces, notificações,
+  bloquear a tela, hora/bateria. Rodam direto.
+- **Comandos de terminal (nível 2):** ela pede confirmação por uma notificação com os botões
+  **Executar / Cancelar**. **Só o clique em Executar roda o comando.** Por voz você só consegue
+  *cancelar* ("não", "cancela", "deixa"). Clicar no mascote também cancela. Sem resposta em 30 s,
+  nada roda.
+- `sudo`, `pkexec`, `su`, `doas` e `run0` são recusados, mesmo escondidos dentro do comando.
+- A chave da API fica só no Secret Service (gnome-keyring), nunca em arquivo. O socket de
+  controle é `0600`.
+- O áudio só é capturado enquanto o atalho está pressionado.
+
+## Desenvolvimento
+
+`python -m assistente_chibi.demo` passa o mascote pelas 14 poses. Os testes usam fakes, sem GTK,
+microfone ou rede.
