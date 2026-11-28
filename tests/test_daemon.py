@@ -217,6 +217,7 @@ def test_sem_internet_ou_sem_chave(tmp_path, falha):
         await a.ptt_fim()
         await esperar(lambda: notas)
         assert not a.mic.aberto and exp.pose() == "triste"
+        assert exp.estado is Estado.OCIOSO                  # não fica preso em "ouvindo"
         assert ("sem internet" if falha == "conectar" else "sem chave") in notas[0]
         notas.clear()
         await a.ptt_inicio()                      # daemon segue vivo e tenta de novo
@@ -289,7 +290,7 @@ def test_erro_do_cerebro_notifica_e_fica_triste(tmp_path):
         await a.ptt_fim()
         c.fila.put_nowait(Erro("conexão caiu"))
         await esperar(lambda: notas)
-        assert exp.pose() == "triste"
+        assert exp.pose() == "triste" and exp.estado is Estado.OCIOSO
         await a.parar()
     asyncio.run(cenario())
 
@@ -306,3 +307,12 @@ def test_falar_por_cima_interrompe_audio(tmp_path):
         assert not a.falante.tocando and exp.pose() == "ouvindo"
         await a.parar()
     asyncio.run(cenario())
+
+
+def test_status(tmp_path):
+    async def cenario():
+        a, *_ = montar(tmp_path)
+        a.uso.registrar(90)
+        return a.status()
+    s = asyncio.run(cenario())
+    assert "ocioso" in s and "parada" in s and "1.5/60" in s

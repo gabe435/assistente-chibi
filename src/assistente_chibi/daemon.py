@@ -123,6 +123,7 @@ class Assistente:
         if not await self._garantir_conexao():
             self._ativo = False
             self.mic.fechar()
+            self._falhar()
             return False
         await self.cerebro.inicio_fala()
         while (pcm := await fila.get()) is not None:
@@ -140,7 +141,6 @@ class Assistente:
                                             self.registro.declaracoes())
         except Exception as e:
             self.notificar(f"Não consegui falar com o Gemini: {e}")
-            self.expressoes.ao_falha()
             return False
         if self._leitor is None or self._leitor.done():
             self._leitor = self._tarefa(self._ler_eventos())
@@ -181,7 +181,7 @@ class Assistente:
                     self._estado(Estado.OCIOSO)
             elif isinstance(ev, Erro):
                 self.notificar(ev.msg)
-                self.expressoes.ao_falha()
+                self._falhar()
 
     async def _executar(self, ch: Chamada) -> None:
         res = await self.registro.chamar(ch.nome, ch.args)
@@ -190,6 +190,13 @@ class Assistente:
         except Exception as e:
             self.notificar(f"Não consegui devolver o resultado ao Gemini: {e}")
 
+    def _falhar(self) -> None:
+        """Volta ao ocioso (sem ficar preso em ouvindo/pensando) e mostra a pose triste."""
+        self._resposta_completa = True
+        if not self._ativo:
+            self._estado(Estado.OCIOSO)
+        self.expressoes.ao_falha()
+
     def _audio_comecou(self) -> None:
         if not self._ativo:
             self._estado(Estado.FALANDO)
@@ -197,6 +204,10 @@ class Assistente:
     def _audio_terminou(self) -> None:
         if self.expressoes.estado is Estado.FALANDO and self._resposta_completa:
             self._estado(Estado.OCIOSO)
+
+    def status(self) -> str:
+        return (f"{self.expressoes.estado.name.lower()} · {self.expressoes.pose()} · "
+                f"{self.uso.minutos_hoje():.1f}/{self.uso.limite_min} min hoje")
 
     # -- encerrar ------------------------------------------------------------
     async def parar(self) -> None:
