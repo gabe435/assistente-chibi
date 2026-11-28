@@ -97,7 +97,8 @@ def _cmd_modelos() -> int:
     if not chave:
         print("Sem chave: rode `assistente chave`.", file=sys.stderr)
         return 1
-    for m in genai.Client(api_key=chave).models.list():
+    cliente = genai.Client(api_key=chave)      # manter referência: a lista é paginada sob demanda
+    for m in cliente.models.list():
         print(f"{m.name.removeprefix('models/')}: {', '.join(m.supported_actions or [])}")
     return 0
 
