@@ -7,7 +7,7 @@ name = "assistente-chibi"
 version = "0.1.0"
 description = "Assistente de voz com mascote chibi para Hyprland (Gemini Live, push-to-talk)"
 requires-python = ">=3.12"
-dependencies = ["google-genai>=3.6", "sounddevice", "numpy"]
+dependencies = ["google-genai>=3.6", "sounddevice", "numpy", "kokoro-onnx>=0.4", "attrs"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
