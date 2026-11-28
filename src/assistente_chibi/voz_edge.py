@@ -7,12 +7,14 @@ Saída: PCM int16 mono 24 kHz, igual à voz local.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures as cf
 import subprocess
 import sys
 import time
 from typing import Callable
 
 PRAZO_S = 15
+COPIAS = 2
 
 
 def taxa_edge(velocidade: float) -> str:
@@ -47,11 +49,31 @@ class VozEdge:
         self._gerar = gerar or _gerar_mp3
         self._decodificar = decodificar or _decodificar_mp3
 
-    def sintetizar(self, texto: str) -> bytes:
+    def _um_pedido(self, texto: str) -> bytes:
         mp3 = self._gerar(texto, self.voz, taxa_edge(self.velocidade))
         if not mp3:
             raise RuntimeError("o Edge TTS não devolveu áudio")
-        return self._decodificar(mp3)
+        return mp3
+
+    def sintetizar(self, texto: str) -> bytes:
+        """Pedido em dobro: o servidor demora de 0,7 a 5 s de forma aleatória (e às vezes falha);
+        dois pedidos ao mesmo tempo e fica o que chegar primeiro."""
+        ex = cf.ThreadPoolExecutor(max_workers=COPIAS)
+        futuros = [ex.submit(self._um_pedido, texto) for _ in range(COPIAS)]
+        erro: Exception | None = None
+        try:
+            for f in cf.as_completed(futuros, timeout=PRAZO_S):
+                try:
+                    mp3 = f.result()
+                except Exception as e:
+                    erro = e
+                    continue
+                return self._decodificar(mp3)
+        except cf.TimeoutError as e:
+            erro = e
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)       # não espera o pedido mais lento
+        raise RuntimeError(f"Edge TTS falhou: {erro}")
 
 
 def _avisar_stderr(msg: str) -> None:
@@ -70,10 +92,15 @@ class VozComReserva:
     def sintetizar(self, texto: str) -> bytes:
         erro: Exception | None = None
         for i in range(self.tentativas):
+            t0 = time.monotonic()
             try:
-                return self.principal.sintetizar(texto)
+                pcm = self.principal.sintetizar(texto)
+                _avisar_stderr(f"{texto[:30]!r} pronta em {time.monotonic() - t0:.1f} s"
+                               + (f" (tentativa {i + 1})" if i else ""))
+                return pcm
             except Exception as e:
                 erro = e
+                _avisar_stderr(f"tentativa {i + 1} falhou em {time.monotonic() - t0:.1f} s: {str(e)[:60]}")
                 if i + 1 < self.tentativas:
                     time.sleep(self.espera_s)
         self.avisar(f"voz principal falhou {self.tentativas}x em {texto[:60]!r} ({erro}); usando a reserva")

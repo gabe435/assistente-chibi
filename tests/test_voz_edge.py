@@ -21,7 +21,7 @@ def test_sintetizar_gera_mp3_e_decodifica_para_pcm():
         return b"\x01\x00\x02\x00"
     v = VozEdge("pt-BR-FranciscaNeural", 1.1, gerar=gerar, decodificar=decodificar)
     assert v.sintetizar("Oi.") == b"\x01\x00\x02\x00"
-    assert pedidos == [("Oi.", "pt-BR-FranciscaNeural", "+10%")]
+    assert pedidos and set(pedidos) == {("Oi.", "pt-BR-FranciscaNeural", "+10%")}   # pedido em dobro
 
 
 def test_mp3_vazio_e_erro():
@@ -87,3 +87,40 @@ def test_so_troca_depois_de_esgotar_as_tentativas():
     v = VozComReserva(Fora(), Kokoro(), avisar=avisos.append, espera_s=0)
     assert v.sintetizar("Oi.") == b"kk" and len(n) == 3
     assert "Oi." in avisos[0]
+
+
+def test_pedido_em_dobro_usa_o_que_chegar_primeiro():
+    import threading
+    import time as tm
+    n = []
+    trava = threading.Lock()
+
+    def gerar(texto, voz, taxa):
+        with trava:
+            n.append(1)
+            minha = len(n)
+        if minha == 1:
+            tm.sleep(0.6)                      # a 1ª está lenta
+            return b"LENTO"
+        return b"RAPIDO"
+    v = VozEdge(gerar=gerar, decodificar=lambda m: m)
+    t0 = tm.time()
+    assert v.sintetizar("Oi.") == b"RAPIDO" and tm.time() - t0 < 0.4
+
+
+def test_pedido_em_dobro_uma_falha_e_a_outra_salva():
+    n = []
+
+    def gerar(texto, voz, taxa):
+        n.append(1)
+        if len(n) == 1:
+            raise RuntimeError("No audio was received")
+        return b"OK"
+    assert VozEdge(gerar=gerar, decodificar=lambda m: m).sintetizar("Oi.") == b"OK"
+
+
+def test_pedido_em_dobro_as_duas_falham():
+    def gerar(texto, voz, taxa):
+        raise RuntimeError("fora")
+    with pytest.raises(RuntimeError):
+        VozEdge(gerar=gerar, decodificar=lambda m: m).sintetizar("Oi.")
