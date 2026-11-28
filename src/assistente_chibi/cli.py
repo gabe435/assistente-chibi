@@ -90,6 +90,18 @@ def _cmd_uso() -> int:
     return 0
 
 
+def _cmd_modelos() -> int:
+    from google import genai
+    from .segredo import ler_chave
+    chave = ler_chave()
+    if not chave:
+        print("Sem chave: rode `assistente chave`.", file=sys.stderr)
+        return 1
+    for m in genai.Client(api_key=chave).models.list():
+        print(f"{m.name.removeprefix('models/')}: {', '.join(m.supported_actions or [])}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="assistente", description="Assistente chibi de voz.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -99,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("chave", help="guarda a chave da API do Gemini no chaveiro")
     sub.add_parser("uso", help="minutos usados hoje e nos últimos dias")
     sub.add_parser("status", help="estado do daemon")
+    sub.add_parser("modelos", help="lista os modelos do Gemini disponíveis na chave")
     a = p.parse_args(argv)
 
     if a.cmd == "daemon":
@@ -108,6 +121,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_chave()
     if a.cmd == "uso":
         return _cmd_uso()
+    if a.cmd == "modelos":
+        return _cmd_modelos()
 
     from .config import caminhos
     resp = enviar(caminhos().socket, f"ptt {a.acao}" if a.cmd == "ptt" else "status")

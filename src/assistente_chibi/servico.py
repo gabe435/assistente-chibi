@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import signal
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from .preload import garantir_layer_shell
 
 
 def _notificar(msg: str) -> None:
+    print(f"[assistente] {msg}", file=sys.stderr, flush=True)       # vai para o journal
     subprocess.Popen(["notify-send", "-a", "Assistente", "-i", "dialog-information", "Assistente", msg],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
