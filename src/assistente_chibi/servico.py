@@ -25,12 +25,20 @@ def _fabrica_cerebro(cfg):
         chave = ler_chave()
         if not chave:
             raise RuntimeError("sem chave da API — rode `assistente chave` no terminal")
-        cliente = genai.Client(api_key=chave)
+        from google.genai import types as gt
+        # sem novas tentativas silenciosas: numa conversa, erro (ex.: cota 429) tem que aparecer na hora
+        cliente = genai.Client(api_key=chave, http_options=gt.HttpOptions(
+            timeout=20_000, retry_options=gt.HttpRetryOptions(attempts=1)))   # timeout em ms
         if cfg.backend == "turnos":
             from .cerebro.turnos import CerebroTurnos
-            if not (cfg.modelo_turnos and cfg.modelo_tts):
-                raise RuntimeError("backend turnos precisa de modelo_turnos e modelo_tts no config.toml")
-            return CerebroTurnos(cliente, cfg.modelo_turnos, cfg.modelo_tts, cfg.voz)
+            if not cfg.modelo_turnos:
+                raise RuntimeError("backend turnos precisa de modelo_turnos no config.toml")
+            voz_local = None
+            if not cfg.modelo_tts:                           # sem TTS do Gemini: voz local (Kokoro)
+                from .voz_local import VozLocal
+                voz_local = VozLocal(cfg.voz_local, cfg.velocidade_voz)
+            return CerebroTurnos(cliente, cfg.modelo_turnos, cfg.modelo_tts, cfg.voz, voz_local=voz_local,
+                                 reservas=cfg.modelos_reserva)
         from .cerebro.live import CerebroLive, escolher_modelo_live
         modelo = cfg.modelo_live or escolher_modelo_live(cliente.models.list())
         if not modelo:

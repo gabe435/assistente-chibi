@@ -20,8 +20,11 @@ class Config:
     backend: str = "live"
     modelo_live: str = ""
     modelo_turnos: str = ""
+    modelos_reserva: list[str] = field(default_factory=list)   # turnos: se o principal estiver fora
     modelo_tts: str = ""
     voz: str = ""
+    voz_local: str = "pf_dora"          # Kokoro, usada no backend turnos quando modelo_tts está vazio
+    velocidade_voz: float = 1.0
     altura_mascote: int = 160
     margem: int = 16
     limite_diario_min: int = 60

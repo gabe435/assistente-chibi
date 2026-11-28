@@ -4,7 +4,9 @@ Assistente de voz para Linux (Hyprland) com um mascote chibi no canto da tela.
 Você segura um atalho e fala; ela responde em voz alta usando o Gemini e controla o PC.
 
 - **Conversa por voz** com push-to-talk (`Super + A` segurado, ou segurar o clique no mascote).
-- **Gemini Live** (áudio nos dois sentidos) por padrão. Há também o backend `turnos`, mais barato.
+- **Dois modos:** `live` (Gemini Live, áudio nos dois sentidos, precisa de cota paga) e `turnos`
+  (o Gemini entende o áudio e responde em texto, e a **voz local Kokoro** fala; funciona no nível
+  grátis). No `turnos`, `modelos_reserva` entra em ação se o modelo principal estiver sobrecarregado.
 - **Personalidade** em `persona.md`: séria, confiante e um pouco mandona. Ela lembra fatos
   (apelidos, preferências) em `~/.local/share/assistente-chibi/memoria.md`.
 - **Mascote** GTK4 na camada overlay, com 14 expressões. Ele some quando há janela em tela cheia
@@ -24,6 +26,13 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/pytest -q                      # tudo verde
 
 .venv/bin/assistente chave               # cola a chave (aistudio.google.com/apikey)
+.venv/bin/assistente modelos             # o que a sua chave pode usar
+
+# voz local (modo turnos): ~120 MB
+mkdir -p ~/.local/share/assistente-chibi/voz && cd ~/.local/share/assistente-chibi/voz
+for f in kokoro-v1.0.int8.onnx voices-v1.0.bin; do
+  curl -fLO "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f"; done
+cd ~/assistente-chibi
 mkdir -p ~/.config/assistente-chibi && cp config.exemplo.toml ~/.config/assistente-chibi/config.toml
 
 mkdir -p ~/.config/systemd/user
@@ -51,6 +60,9 @@ sozinho depois de 60 s.
 | `assistente status` | estado, pose e minutos de hoje |
 | `assistente uso` | minutos de hoje e dos últimos 7 dias |
 | `assistente chave` | guarda a chave da API no chaveiro do sistema |
+| `assistente modelos` | lista os modelos que a sua chave pode usar |
+
+Erros e o tempo de cada resposta aparecem em `journalctl --user -u assistente-chibi`.
 
 ## Arte
 

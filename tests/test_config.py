@@ -50,3 +50,18 @@ def test_arte_completa_e_usada(tmp_path):
 
 def test_quatorze_poses():
     assert len(POSES) == 14 and "perguntando" in POSES and "dormindo" in POSES
+
+
+def test_campos_da_voz_local(tmp_path):
+    p = tmp_path / "c.toml"
+    p.write_text('backend = "turnos"\nvoz_local = "pf_dora"\nvelocidade_voz = 1.1\n')
+    c = carregar_config(p, raiz=tmp_path)
+    assert (c.voz_local, c.velocidade_voz) == ("pf_dora", 1.1)
+    assert carregar_config(None, raiz=tmp_path).voz_local == "pf_dora"
+
+
+def test_modelos_reserva(tmp_path):
+    p = tmp_path / "c.toml"
+    p.write_text('modelos_reserva = ["x", "y"]\n')
+    assert carregar_config(p, raiz=tmp_path).modelos_reserva == ["x", "y"]
+    assert carregar_config(None, raiz=tmp_path).modelos_reserva == []

@@ -4,8 +4,14 @@ backend = "live"
 # modelos e voz do Gemini (preenchidos na configuração inicial)
 modelo_live = ""
 modelo_turnos = ""
+# turnos: tentados em ordem se o modelo principal estiver sobrecarregado ou sem cota
+modelos_reserva = []
 modelo_tts = ""
 voz = ""
+# voz local (Kokoro, grátis e offline): usada no backend "turnos" quando modelo_tts fica vazio
+# baixe kokoro-v1.0.int8.onnx e voices-v1.0.bin para ~/.local/share/assistente-chibi/voz/
+voz_local = "pf_dora"
+velocidade_voz = 1.0
 # mascote
 altura_mascote = 160
 margem = 16
