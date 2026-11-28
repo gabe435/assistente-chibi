@@ -233,11 +233,16 @@ def test_turnos_ferramenta_sem_resposta_nao_trava():
         candidates = [type("C", (), {"content": gt.Content(role="model", parts=[
             gt.Part(function_call=gt.FunctionCall(name="volume", args={"nivel": 10}))])})()]
 
+    class Transcricao:
+        candidates = [type("C", (), {"content": gt.Content(role="model", parts=[gt.Part(text="volume 10")])})()]
+    n = []
+
     class Cliente:
         class models:
             @staticmethod
             def generate_content(**kw):
-                return R()
+                n.append(1)
+                return Transcricao() if len(n) == 1 else R()
     c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", timeout_s=0.2)
 
     async def cenario():
@@ -251,7 +256,7 @@ def test_turnos_ferramenta_sem_resposta_nao_trava():
             if isinstance(e, FimResposta):
                 return evs
     evs = asyncio.run(asyncio.wait_for(cenario(), 2))
-    assert isinstance(evs[0], Chamada) and any(isinstance(e, Erro) for e in evs)
+    assert isinstance(evs[1], Chamada) and any(isinstance(e, Erro) for e in evs)
 
 
 def test_turnos_cai_para_modelo_reserva_quando_sobrecarregado():
@@ -296,7 +301,7 @@ def test_turnos_cai_para_modelo_reserva_quando_sobrecarregado():
             if isinstance(e, FimResposta):
                 return evs
     evs = asyncio.run(asyncio.wait_for(cenario(), 2))
-    assert usados == ["a", "b", "c"] and TextoSaida("Oi.") in evs
+    assert usados == ["a", "b", "c", "c"] and TextoSaida("Oi.") in evs
     assert not any(isinstance(e, Erro) for e in evs)
 
 
@@ -326,3 +331,80 @@ def test_turnos_erro_que_nao_e_de_disponibilidade_nao_tenta_reserva():
                 return evs
     evs = asyncio.run(asyncio.wait_for(cenario(), 2))
     assert usados == ["a"] and isinstance(evs[0], Erro)
+
+
+def test_turnos_transcreve_primeiro_e_responde_ao_texto():
+    from google.genai import types as gt
+    chamadas = []
+
+    def resp(texto):
+        return type("R", (), {"candidates": [type("C", (), {"content": gt.Content(
+            role="model", parts=[gt.Part(text=texto)])})()]})()
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, contents, config=None):
+                chamadas.append((list(contents) if isinstance(contents, list) else contents, config))
+                return resp("abre o Spotify pra mim") if len(chamadas) == 1 else resp("Abrindo.")
+    decl = {"name": "abrir_app", "description": "d", "parameters": {"type": "object", "properties": {}}}
+
+    class VozFake:
+        def sintetizar(self, t):
+            return b"\x00\x00"
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", voz_local=VozFake())
+
+    async def cenario():
+        await c.conectar("PERSONA", [decl])
+        await c.inicio_fala()
+        await c.enviar_audio(b"\x00\x00" * 10)
+        await c.fim_fala()
+        evs = []
+        async for e in c.eventos():
+            evs.append(e)
+            if isinstance(e, FimResposta):
+                return evs
+    evs = asyncio.run(asyncio.wait_for(cenario(), 2))
+    (conteudo1, cfg1), (conteudo2, cfg2) = chamadas
+    # 1º pedido: só transcrição — áudio, sem ferramentas nem persona
+    assert conteudo1[-1].parts[0].inline_data.mime_type == "audio/wav"
+    assert cfg1.tools is None and "PERSONA" not in str(cfg1.system_instruction)
+    # 2º pedido: o texto transcrito como fala dele, com persona e ferramentas
+    assert conteudo2[-1].role == "user" and conteudo2[-1].parts[0].text == "abre o Spotify pra mim"
+    assert cfg2.tools and "PERSONA" in str(cfg2.system_instruction)
+    assert evs[0] == TextoEntrada("abre o Spotify pra mim")       # permite o "cancela" por voz
+    assert TextoSaida("Abrindo.") in evs
+
+
+def test_turnos_transcricao_vazia_nao_chama_o_modelo_de_resposta():
+    from google.genai import types as gt
+    n = []
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, contents, config=None):
+                n.append(1)
+                return type("R", (), {"candidates": [type("C", (), {"content": gt.Content(
+                    role="model", parts=[gt.Part(text="  ")])})()]})()
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="")
+
+    async def cenario():
+        await c.conectar("P", [])
+        await c.inicio_fala()
+        await c.enviar_audio(b"\x00\x00" * 10)
+        await c.fim_fala()
+        evs = []
+        async for e in c.eventos():
+            evs.append(e)
+            if isinstance(e, FimResposta):
+                return evs
+    evs = asyncio.run(asyncio.wait_for(cenario(), 2))
+    assert n == [1] and evs == [FimResposta()]
+
+
+def test_turnos_so_fica_conectado_depois_de_receber_persona_e_ferramentas():
+    c = CerebroTurnos(cliente=None, modelo="m", modelo_tts="", voz="")
+    assert c.conectado is False                   # o daemon depende disso para mandar persona e ferramentas
+    asyncio.run(c.conectar("P", []))
+    assert c.conectado is True
