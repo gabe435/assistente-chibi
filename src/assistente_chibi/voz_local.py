@@ -35,7 +35,9 @@ def _quebrar(frase: str) -> list[str]:
 
 
 def frases(texto: str) -> list[str]:
-    return [p for f in _FIM_FRASE.split(texto.strip()) if f.strip() for p in _quebrar(f.strip())]
+    """Frases para falar; pedaços sem nenhuma letra/número (só pontuação) são pulados."""
+    return [p for f in _FIM_FRASE.split(texto.strip()) if f.strip() for p in _quebrar(f.strip())
+            if any(c.isalnum() for c in p)]
 
 
 def limpar_para_fala(texto: str) -> str:

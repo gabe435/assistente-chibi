@@ -87,3 +87,7 @@ def test_frase_longa_e_quebrada_em_pedacos_curtos():
     pedacos = frases(longa)
     assert all(len(p) <= 200 for p in pedacos)
     assert " ".join(pedacos).replace("  ", " ") == longa.strip()
+
+
+def test_frases_ignora_pedacos_sem_letras():
+    assert frases("Hmpf. ... ! Tá bom.") == ["Hmpf.", "Tá bom."]

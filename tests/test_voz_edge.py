@@ -54,3 +54,36 @@ def test_reserva_nao_usada_quando_a_principal_funciona():
         def sintetizar(self, t):
             raise AssertionError("não devia usar")
     assert VozComReserva(Boa(), NaoUsar()).sintetizar("x") == b"ok"
+
+
+def test_tenta_a_principal_de_novo_antes_de_trocar_de_voz():
+    tentativas = []
+
+    class Instavel:
+        def sintetizar(self, t):
+            tentativas.append(t)
+            if len(tentativas) < 3:
+                raise RuntimeError("No audio was received")
+            return b"edge"
+
+    class NaoUsar:
+        def sintetizar(self, t):
+            raise AssertionError("não devia trocar de voz")
+    v = VozComReserva(Instavel(), NaoUsar(), espera_s=0)
+    assert v.sintetizar("Oi.") == b"edge" and len(tentativas) == 3
+
+
+def test_so_troca_depois_de_esgotar_as_tentativas():
+    avisos, n = [], []
+
+    class Fora:
+        def sintetizar(self, t):
+            n.append(1)
+            raise RuntimeError("serviço fora")
+
+    class Kokoro:
+        def sintetizar(self, t):
+            return b"kk"
+    v = VozComReserva(Fora(), Kokoro(), avisar=avisos.append, espera_s=0)
+    assert v.sintetizar("Oi.") == b"kk" and len(n) == 3
+    assert "Oi." in avisos[0]

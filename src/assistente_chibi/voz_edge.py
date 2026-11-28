@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import subprocess
 import sys
+import time
 from typing import Callable
 
 PRAZO_S = 15
@@ -58,14 +59,22 @@ def _avisar_stderr(msg: str) -> None:
 
 
 class VozComReserva:
-    """Tenta a voz principal; se ela falhar (sem internet, serviço fora), usa a reserva."""
+    """Tenta a voz principal algumas vezes (o Edge às vezes falha à toa, "No audio was received");
+    só se todas falharem usa a reserva — trocar de voz no meio da fala é o último recurso."""
 
-    def __init__(self, principal, reserva, avisar: Callable[[str], None] = _avisar_stderr):
+    def __init__(self, principal, reserva, avisar: Callable[[str], None] = _avisar_stderr,
+                 tentativas: int = 3, espera_s: float = 0.3):
         self.principal, self.reserva, self.avisar = principal, reserva, avisar
+        self.tentativas, self.espera_s = tentativas, espera_s
 
     def sintetizar(self, texto: str) -> bytes:
-        try:
-            return self.principal.sintetizar(texto)
-        except Exception as e:
-            self.avisar(f"voz principal falhou ({e}); usando a reserva")
-            return self.reserva.sintetizar(texto)
+        erro: Exception | None = None
+        for i in range(self.tentativas):
+            try:
+                return self.principal.sintetizar(texto)
+            except Exception as e:
+                erro = e
+                if i + 1 < self.tentativas:
+                    time.sleep(self.espera_s)
+        self.avisar(f"voz principal falhou {self.tentativas}x em {texto[:60]!r} ({erro}); usando a reserva")
+        return self.reserva.sintetizar(texto)
