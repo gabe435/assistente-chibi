@@ -242,7 +242,7 @@ def test_turnos_ferramenta_sem_resposta_nao_trava():
             @staticmethod
             def generate_content(**kw):
                 n.append(1)
-                return Transcricao() if len(n) == 1 else R()
+                return R() if len(n) == 1 else Transcricao()
     c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", timeout_s=0.2)
 
     async def cenario():
@@ -256,7 +256,7 @@ def test_turnos_ferramenta_sem_resposta_nao_trava():
             if isinstance(e, FimResposta):
                 return evs
     evs = asyncio.run(asyncio.wait_for(cenario(), 2))
-    assert isinstance(evs[1], Chamada) and any(isinstance(e, Erro) for e in evs)
+    assert isinstance(evs[0], Chamada) and any(isinstance(e, Erro) for e in evs)
 
 
 def test_turnos_cai_para_modelo_reserva_quando_sobrecarregado():
@@ -333,74 +333,109 @@ def test_turnos_erro_que_nao_e_de_disponibilidade_nao_tenta_reserva():
     assert usados == ["a"] and isinstance(evs[0], Erro)
 
 
-def test_turnos_transcreve_primeiro_e_responde_ao_texto():
+def _resp(texto=None, chamada=None):
     from google.genai import types as gt
-    chamadas = []
+    parte = gt.Part(text=texto) if texto is not None else gt.Part(function_call=chamada)
+    return type("R", (), {"candidates": [type("C", (), {"content": gt.Content(
+        role="model", parts=[parte])})()]})()
 
-    def resp(texto):
-        return type("R", (), {"candidates": [type("C", (), {"content": gt.Content(
-            role="model", parts=[gt.Part(text=texto)])})()]})()
 
-    class Cliente:
-        class models:
-            @staticmethod
-            def generate_content(model, contents, config=None):
-                chamadas.append((list(contents) if isinstance(contents, list) else contents, config))
-                return resp("abre o Spotify pra mim") if len(chamadas) == 1 else resp("Abrindo.")
-    decl = {"name": "abrir_app", "description": "d", "parameters": {"type": "object", "properties": {}}}
+class _VozFake:
+    def __init__(self):
+        self.faladas = []
 
-    class VozFake:
-        def sintetizar(self, t):
-            return b"\x00\x00"
-    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", voz_local=VozFake())
+    def sintetizar(self, t):
+        self.faladas.append(t)
+        return b"\x00\x00"
 
+
+def _rodar_turno(c, ate=FimResposta, extra=0.2):
     async def cenario():
-        await c.conectar("PERSONA", [decl])
+        await c.conectar("PERSONA", [
+            {"name": "abrir_app", "description": "d", "parameters": {"type": "object", "properties": {}}},
+            {"name": "expressao", "description": "d", "parameters": {"type": "object", "properties": {
+                "nome": {"type": "string", "enum": ["brava", "feliz"]}}}}])
         await c.inicio_fala()
         await c.enviar_audio(b"\x00\x00" * 10)
         await c.fim_fala()
         evs = []
         async for e in c.eventos():
             evs.append(e)
-            if isinstance(e, FimResposta):
-                return evs
-    evs = asyncio.run(asyncio.wait_for(cenario(), 2))
-    (conteudo1, cfg1), (conteudo2, cfg2) = chamadas
-    # 1º pedido: só transcrição — áudio, sem ferramentas nem persona
-    assert conteudo1[-1].parts[0].inline_data.mime_type == "audio/wav"
-    assert cfg1.tools is None and "PERSONA" not in str(cfg1.system_instruction)
-    # 2º pedido: o texto transcrito como fala dele, com persona e ferramentas
-    assert conteudo2[-1].role == "user" and conteudo2[-1].parts[0].text == "abre o Spotify pra mim"
-    assert cfg2.tools and "PERSONA" in str(cfg2.system_instruction)
-    assert evs[0] == TextoEntrada("abre o Spotify pra mim")       # permite o "cancela" por voz
-    assert TextoSaida("Abrindo.") in evs
+            if isinstance(e, ate):
+                break
+        await asyncio.sleep(extra)                         # deixa a transcrição em 2º plano terminar
+        while not c._fila.empty():
+            evs.append(c._fila.get_nowait())
+        return evs
+    return asyncio.run(asyncio.wait_for(cenario(), 3))
 
 
-def test_turnos_transcricao_vazia_nao_chama_o_modelo_de_resposta():
-    from google.genai import types as gt
-    n = []
+def test_turnos_responde_ao_audio_numa_ida_so_e_transcreve_depois():
+    chamadas = []
 
     class Cliente:
         class models:
             @staticmethod
             def generate_content(model, contents, config=None):
-                n.append(1)
-                return type("R", (), {"candidates": [type("C", (), {"content": gt.Content(
-                    role="model", parts=[gt.Part(text="  ")])})()]})()
+                ultimo = contents[-1].parts[0]                 # anota o que foi enviado NESTE momento
+                chamadas.append(("audio" if ultimo.inline_data else ultimo.text, config))
+                return _resp("Abrindo.") if len(chamadas) == 1 else _resp("abre o Spotify")
+    voz = _VozFake()
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", voz_local=voz)
+    evs = _rodar_turno(c)
+    (conteudo1, cfg1), (conteudo2, cfg2) = chamadas
+    # 1ª ida: o áudio vai direto para a resposta, com persona e ferramentas
+    assert conteudo1 == "audio"
+    assert cfg1.tools and "PERSONA" in str(cfg1.system_instruction)
+    # 2ª ida (depois, em segundo plano): só transcrição, sem ferramentas
+    assert cfg2.tools is None
+    assert TextoSaida("Abrindo.") in evs and voz.faladas == ["Abrindo."]
+    assert TextoEntrada("abre o Spotify") in evs
+    # o histórico guarda a fala dele como TEXTO (não reenvia áudio nos próximos turnos)
+    assert c._historico[0].parts[0].text == "abre o Spotify"
+
+
+def test_turnos_expressao_vem_como_tag_e_nao_como_ferramenta():
+    from assistente_chibi.cerebro.base import Emocao
+    chamadas = []
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, contents, config=None):
+                chamadas.append(config)
+                return _resp("[brava] Já te disse.") if len(chamadas) == 1 else _resp("que horas são")
+    voz = _VozFake()
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", voz_local=voz)
+    evs = _rodar_turno(c)
+    nomes = [f.name for f in chamadas[0].tools[0].function_declarations]
+    assert "expressao" not in nomes and "abrir_app" in nomes
+    assert "[brava]" in str(chamadas[0].system_instruction)          # a regra da tag foi explicada
+    assert Emocao("brava") in evs
+    assert TextoSaida("Já te disse.") in evs and voz.faladas == ["Já te disse."]
+
+
+def test_turnos_durante_confirmacao_so_transcreve():
+    """Enquanto uma ferramenta espera (ex.: confirmação), a nova fala só vira TextoEntrada (p/ o 'cancela')."""
+    chamadas = []
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, contents, config=None):
+                chamadas.append(config)
+                return _resp("cancela")
     c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="")
+    c._aguardando_ferramenta = True
 
     async def cenario():
         await c.conectar("P", [])
         await c.inicio_fala()
         await c.enviar_audio(b"\x00\x00" * 10)
         await c.fim_fala()
-        evs = []
-        async for e in c.eventos():
-            evs.append(e)
-            if isinstance(e, FimResposta):
-                return evs
-    evs = asyncio.run(asyncio.wait_for(cenario(), 2))
-    assert n == [1] and evs == [FimResposta()]
+        return await asyncio.wait_for(anext(c.eventos()), 2)
+    assert asyncio.run(cenario()) == TextoEntrada("cancela")
+    assert len(chamadas) == 1 and chamadas[0].tools is None
 
 
 def test_turnos_so_fica_conectado_depois_de_receber_persona_e_ferramentas():
@@ -408,3 +443,46 @@ def test_turnos_so_fica_conectado_depois_de_receber_persona_e_ferramentas():
     assert c.conectado is False                   # o daemon depende disso para mandar persona e ferramentas
     asyncio.run(c.conectar("P", []))
     assert c.conectado is True
+
+
+def test_turnos_gera_as_frases_em_paralelo_e_toca_na_ordem():
+    import time as tm
+
+    class VozLenta:
+        def sintetizar(self, t):
+            tm.sleep(0.3)
+            return t.encode()
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, contents, config=None):
+                return _resp("Um. Dois. Três.")
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", voz_local=VozLenta())
+    t0 = tm.time()
+    evs = _rodar_turno(c, extra=0)
+    audios = [e.pcm for e in evs if isinstance(e, AudioSaida)]
+    assert audios == [b"Um.", b"Dois.", b"Tr\xc3\xaas."]           # na ordem
+    assert tm.time() - t0 < 0.8                                    # em paralelo (sequencial daria ~0.9 s)
+
+
+def test_contexto_do_audio_exige_ferramentas_para_fatos():
+    from assistente_chibi.cerebro.turnos import CONTEXTO_AUDIO
+    assert "ferramenta" in CONTEXTO_AUDIO and "invente" in CONTEXTO_AUDIO
+
+
+def test_turnos_manda_data_e_hora_atuais_junto_com_o_audio():
+    from datetime import datetime
+    vistos = []
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, contents, config=None):
+                if not vistos:
+                    vistos.append(contents[-1].parts[1].text)
+                return _resp("Ok.")
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", voz_local=_VozFake(),
+                      agora=lambda: datetime(2026, 11, 28, 19, 58))
+    _rodar_turno(c)
+    assert "28/11/2026" in vistos[0] and "19:58" in vistos[0] and "sábado" in vistos[0]

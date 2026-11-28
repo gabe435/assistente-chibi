@@ -33,11 +33,16 @@ class FimResposta:
 
 
 @dataclass(frozen=True)
+class Emocao:
+    nome: str            # expressão do mascote sem precisar de uma ida extra ao modelo
+
+
+@dataclass(frozen=True)
 class Erro:
     msg: str
 
 
-Evento = AudioSaida | TextoSaida | TextoEntrada | Chamada | FimResposta | Erro
+Evento = AudioSaida | TextoSaida | TextoEntrada | Chamada | FimResposta | Erro | Emocao
 
 
 class Cerebro(Protocol):

@@ -3,7 +3,8 @@ from datetime import date
 
 import pytest
 
-from assistente_chibi.cerebro.base import AudioSaida, Chamada, Erro, FimResposta, TextoEntrada, TextoSaida
+from assistente_chibi.cerebro.base import (AudioSaida, Chamada, Emocao, Erro, FimResposta, TextoEntrada,
+                                           TextoSaida)
 from assistente_chibi.config import RAIZ_PROJETO
 from assistente_chibi.daemon import Assistente
 from assistente_chibi.expressoes import Estado, MaquinaExpressoes, carregar_tabela
@@ -347,5 +348,18 @@ def test_timer_de_corte_antigo_nao_corta_fala_nova(tmp_path):
         await a.ptt_inicio()                       # fala nova (conecta)
         await asyncio.sleep(0.3)                   # o timer antigo (0.4 s) dispara aqui
         assert a.mic.aberto, "timer da fala anterior cortou a fala nova"
+        await a.parar()
+    asyncio.run(cenario())
+
+
+def test_evento_de_emocao_muda_a_expressao(tmp_path):
+    async def cenario():
+        a, c, exp, *_ = montar(tmp_path)
+        await a.ptt_inicio()
+        await asyncio.sleep(0.15)
+        await a.ptt_fim()
+        c.fila.put_nowait(Emocao("brava"))
+        c.fila.put_nowait(AudioSaida(b"\x01\x00" * 2400))
+        await esperar(lambda: exp.pose() == "brava")
         await a.parar()
     asyncio.run(cenario())

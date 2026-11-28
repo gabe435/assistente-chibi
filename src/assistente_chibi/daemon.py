@@ -7,7 +7,7 @@ import re
 import time
 from typing import Callable
 
-from .cerebro.base import AudioSaida, Chamada, Erro, FimResposta, TextoEntrada, TextoSaida
+from .cerebro.base import AudioSaida, Chamada, Emocao, Erro, FimResposta, TextoEntrada, TextoSaida
 from .expressoes import Estado, MaquinaExpressoes
 from .memoria import Memoria
 from .persona import montar_instrucao
@@ -180,6 +180,8 @@ class Assistente:
                 if not self.falante.tocando and not self._ativo and \
                         self.expressoes.estado in (Estado.PENSANDO, Estado.FALANDO):
                     self._estado(Estado.OCIOSO)
+            elif isinstance(ev, Emocao):
+                self.expressoes.ao_emocao(ev.nome)
             elif isinstance(ev, Erro):
                 self.notificar(ev.msg)
                 self._falhar()
