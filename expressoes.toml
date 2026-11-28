@@ -1,0 +1,9 @@
+# Qual pose mostrar em cada estado. As poses são os PNGs de arte/ (ou arte-placeholder/).
+# Emoções (brava, feliz, surpresa…) a própria assistente escolhe com a ferramenta `expressao`.
+# Regras fixas: 10 min parada → dormindo; acordar → bocejando por 1,5 s; falha → triste.
+[estados]
+OCIOSO = "parada"
+OUVINDO = "ouvindo"
+PENSANDO = "pensando"
+FALANDO = "falando"
+PERGUNTANDO = "perguntando"
