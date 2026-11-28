@@ -1,0 +1,14 @@
+# Copie para ~/.config/assistente-chibi/config.toml e ajuste.
+# backend: "live" (conversa ao vivo, mais rápida) ou "turnos" (mais barata)
+backend = "live"
+# modelos e voz do Gemini (preenchidos na configuração inicial)
+modelo_live = ""
+modelo_turnos = ""
+modelo_tts = ""
+voz = ""
+# mascote
+altura_mascote = 160
+margem = 16
+# trava de custo: minutos de áudio de conversa por dia
+limite_diario_min = 60
+minutos_para_dormir = 10
