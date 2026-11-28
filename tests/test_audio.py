@@ -17,6 +17,11 @@ class StreamFake:
     def close(self):
         self.fechado = True
 
+    def puxar(self, n):                       # simula a placa de som pedindo n bytes
+        buf = bytearray(n)
+        self.kw["callback"](buf, n // 2, None, None)
+        return bytes(buf)
+
 
 def setup_function():
     StreamFake.criados = []
@@ -84,3 +89,33 @@ def test_falante_limpar_interrompe():
     assert _puxar(StreamFake.criados[0], 10) == b"\x00" * 10
     f.limpar()
     assert eventos == ["fim"]
+
+
+def test_falante_usa_blocos_de_100ms():
+    """Blocos minúsculos (padrão) chamam o Python a cada poucos ms e atrasam as outras threads."""
+    f = AltoFalante(fabrica=StreamFake)
+    f.tocar(b"\x01\x00" * 10)
+    assert f._stream.kw["blocksize"] == 2400                 # 24 kHz × 100 ms
+
+
+def test_falante_fecha_o_stream_quando_fica_quieto():
+    import time
+    f = AltoFalante(fabrica=StreamFake, ocioso_s=0.1)
+    f.tocar(b"\x01\x00" * 4)
+    s = f._stream
+    s.puxar(8)                                                # tocou tudo
+    time.sleep(0.3)
+    assert f._stream is None and s.fechado
+    f.tocar(b"\x01\x00" * 4)                                  # volta a abrir quando precisar
+    assert f._stream is not None and f._stream is not s
+
+
+def test_falante_nao_fecha_se_voltou_a_tocar():
+    import time
+    f = AltoFalante(fabrica=StreamFake, ocioso_s=0.2)
+    f.tocar(b"\x01\x00" * 4)
+    s = f._stream
+    s.puxar(8)
+    f.tocar(b"\x01\x00" * 4)                                  # nova frase antes do prazo
+    time.sleep(0.3)
+    assert f._stream is s and not s.fechado

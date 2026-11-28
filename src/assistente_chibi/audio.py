@@ -49,9 +49,10 @@ class Microfone:
 
 
 class AltoFalante:
-    def __init__(self, taxa: int = 24000, fabrica=_saida):
+    def __init__(self, taxa: int = 24000, fabrica=_saida, ocioso_s: float = 2.0):
         self.taxa = taxa
         self._fabrica = fabrica
+        self._ocioso_s = ocioso_s
         self._stream = None
         self._buf = bytearray()
         self._trava = threading.Lock()
@@ -61,8 +62,10 @@ class AltoFalante:
 
     def _garantir_stream(self) -> None:
         if self._stream is None:
+            # blocos de 100 ms: com o padrão (minúsculo) o callback roda a cada poucos ms e o GIL
+            # atrasa as outras threads (o Edge ficava 4-5x mais lento dentro do daemon)
             self._stream = self._fabrica(samplerate=self.taxa, channels=1, dtype="int16",
-                                         callback=self._callback)
+                                         blocksize=self.taxa // 10, callback=self._callback)
             self._stream.start()
 
     def _callback(self, outdata, frames, tempo, status) -> None:
@@ -77,14 +80,27 @@ class AltoFalante:
         outdata[:len(pedaco)] = pedaco
         if len(pedaco) < n:
             outdata[len(pedaco):] = b"\x00" * (n - len(pedaco))
-        if terminou and self.ao_terminar:
-            self.ao_terminar()
+        if terminou:
+            # fecha o stream depois de um tempo quieto (não pode fechar de dentro do callback)
+            t = threading.Timer(self._ocioso_s, self._fechar_se_quieto, args=(self._stream,))
+            t.daemon = True
+            t.start()
+            if self.ao_terminar:
+                self.ao_terminar()
+
+    def _fechar_se_quieto(self, stream) -> None:
+        with self._trava:
+            if self._stream is not stream or self.tocando or stream is None:
+                return
+            self._stream = None
+        stream.stop()
+        stream.close()
 
     def tocar(self, pcm: bytes) -> None:
         if not pcm:
             return
-        self._garantir_stream()
-        with self._trava:
+        with self._trava:                  # junto com o fechamento por ociosidade: sem corrida
+            self._garantir_stream()
             self._buf.extend(pcm)
             comecou = not self.tocando
             self.tocando = True
