@@ -8,8 +8,9 @@ Você segura um atalho e fala; ela responde em voz alta usando o Gemini e contro
 - **Conversa por voz** com push-to-talk (`Super + A` segurado).
 - **Mascote** fica no canto; arraste com o mouse para mudar de lugar (a posição fica salva).
 - **Dois modos:** `live` (Gemini Live, áudio nos dois sentidos, precisa de cota paga) e `turnos`
-  (o Gemini entende o áudio e responde em texto, e a **voz local Kokoro** fala; funciona no nível
-  grátis). No `turnos`, `modelos_reserva` entra em ação se o modelo principal estiver sobrecarregado.
+  (o Gemini ouve o áudio e responde em texto numa única chamada, e uma voz sintetizada fala; funciona
+  no nível grátis). No `turnos`, `modelos_reserva` entra em ação se o modelo principal estiver
+  sobrecarregado. Do soltar do atalho até ela começar a falar leva cerca de 2,5 s com a voz do Azure.
 - **Personalidade** em `persona.md`: séria, confiante e um pouco mandona. Ela lembra fatos
   (apelidos, preferências) em `~/.local/share/assistente-chibi/memoria.md`.
 - **Mascote** GTK4 na camada overlay, com 14 expressões. Ele some quando há janela em tela cheia
@@ -35,7 +36,7 @@ Pacotes: `python3-gobject gtk4 gtk4-layer-shell libnotify playerctl wireplumber 
 ## Instalação
 
 ```bash
-git clone <este repo> ~/assistente-chibi && cd ~/assistente-chibi
+git clone https://github.com/gabe435/assistente-chibi.git ~/assistente-chibi && cd ~/assistente-chibi
 python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -e '.[dev]'
 .venv/bin/pytest -q                      # tudo verde
