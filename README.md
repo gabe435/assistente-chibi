@@ -3,6 +3,8 @@
 Assistente de voz para Linux (Hyprland) com um mascote chibi no canto da tela.
 Você segura um atalho e fala; ela responde em voz alta usando o Gemini e controla o PC.
 
+![Algumas das 14 expressões da mascote](docs/img/previa.png)
+
 - **Conversa por voz** com push-to-talk (`Super + A` segurado).
 - **Mascote** fica no canto; arraste com o mouse para mudar de lugar (a posição fica salva).
 - **Dois modos:** `live` (Gemini Live, áudio nos dois sentidos, precisa de cota paga) e `turnos`
@@ -84,8 +86,9 @@ A personagem padrão (`arte-placeholder/`) é **original**, desenhada por `ferra
 Para usar outra, coloque 14 PNGs em `arte/` com os nomes de `config.POSES`. Se as imagens vierem
 com tamanhos diferentes, iguale com `ferramentas/normaliza_chibi.py`.
 
-**`arte/` não vai para o git.** Arte de personagens de terceiros (anime etc.) tem dono. Use só para
-você e não redistribua.
+A prévia no topo usa a minha arte (gerada com IA) da Rukia, personagem de *Bleach* (© Tite Kubo).
+É fan art sem fins comerciais; os 14 PNGs completos **não vão para o git** (`arte/`). Personagens de
+terceiros têm dono: use a arte só para você e não redistribua.
 
 ## Custo: limite diário
 
