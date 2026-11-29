@@ -487,3 +487,26 @@ def test_turnos_manda_data_e_hora_atuais_junto_com_o_audio():
                       agora=lambda: datetime(2026, 11, 28, 19, 58))
     _rodar_turno(c)
     assert "28/11/2026" in vistos[0] and "19:58" in vistos[0] and "sábado" in vistos[0]
+
+
+def test_turnos_aquece_a_voz_quando_ele_comeca_a_falar():
+    import threading
+    aquecida = threading.Event()
+
+    class Voz(_VozFake):
+        def aquecer(self):
+            aquecida.set()
+
+    class Cliente:
+        class models:
+            @staticmethod
+            def generate_content(model, contents, config=None):
+                return _resp("Ok.")
+    c = CerebroTurnos(cliente=Cliente, modelo="m", modelo_tts="", voz="", voz_local=Voz())
+
+    async def cenario():
+        await c.conectar("P", [])
+        await c.inicio_fala()
+        await asyncio.sleep(0.2)
+    asyncio.run(cenario())
+    assert aquecida.is_set()

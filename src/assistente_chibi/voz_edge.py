@@ -89,6 +89,11 @@ class VozComReserva:
         self.principal, self.reserva, self.avisar = principal, reserva, avisar
         self.tentativas, self.espera_s = tentativas, espera_s
 
+    def aquecer(self) -> None:
+        aq = getattr(self.principal, "aquecer", None)
+        if aq:
+            aq()
+
     def sintetizar(self, texto: str) -> bytes:
         erro: Exception | None = None
         for i in range(self.tentativas):

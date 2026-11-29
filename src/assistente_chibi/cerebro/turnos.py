@@ -97,6 +97,9 @@ class CerebroTurnos:
 
     async def inicio_fala(self) -> None:
         self._audio.clear()
+        aquecer = getattr(self.voz_local, "aquecer", None)
+        if aquecer:                                  # abre a conexão da voz enquanto ele fala
+            asyncio.create_task(asyncio.to_thread(aquecer))
 
     async def enviar_audio(self, pcm: bytes) -> None:
         self._audio.extend(pcm)
